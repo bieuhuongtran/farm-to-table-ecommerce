@@ -239,7 +239,7 @@ def create_batch():
         date.fromisoformat(entry["happened_at"])
         con.execute("INSERT INTO batch_logs(batch_id,happened_at,stage,activity,location,note,is_simulated) VALUES(?,?,?,?,?,?,0)", (data["id"],entry["happened_at"],entry["stage"],entry["activity"],entry["location"],entry.get("note", "")))
     con.commit()
-    return jsonify(id=data["id"], trace_url=f"{PUBLIC_BASE_URL}/trace/{data['id']}", qr_url=f"/api/batches/{data['id']}/qr.png"), 201
+    return jsonify(id=data["id"], trace_url=f"{PUBLIC_BASE_URL}/trace/{data['id']}", qr_url=f"/api/batches/{data['id']}/qr.svg"), 201
 
 
 @app.post("/api/batches/<batch_id>/logs")

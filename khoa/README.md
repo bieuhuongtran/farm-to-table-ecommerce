@@ -15,12 +15,12 @@ $env:KHOA_ADMIN_TOKEN = "replace-with-a-long-random-local-token"
 python app.py
 ```
 
-Open `http://127.0.0.1:5000`. On first run, SQLite schema and deterministic synthetic records are created at `data/farm_traceability.sqlite3`. The seed contains 75 products, 75 batches (4 timeline entries each), and 320 simulated orders over 180 days. Delete the ignored database file to reseed. Set `PUBLIC_BASE_URL` to the externally reachable app origin before making printable QR codes; QR content is only a public trace URL.
+Open `http://127.0.0.1:5000`. On first run, SQLite schema and deterministic synthetic records are created at `data/farm_traceability.sqlite3`. The seed contains 75 products, 75 batches (4 timeline entries each), and 320 simulated orders over 180 days. Delete the ignored database file to reseed. Before making product labels for a real deployment, set `PUBLIC_BASE_URL` to a stable, externally reachable HTTPS origin; never print the localhost development URL.
 
 ## Features and data model
 
 - Public `/trace/<batch_id>` record with product, farm, region, planting/harvest/packing/expiry dates, status, and chronological grower activity log. Unknown IDs return 404; recalled and expired status is explicit. No private data is encoded in QR.
-- Scannable QR SVG at `/api/batches/<batch_id>/qr.svg` (pure Python; the code contains only a public trace URL).
+- Scannable traceability QR SVG at `/api/batches/<batch_id>/qr.svg` (pure Python; the code contains only a public trace URL). This is deliberately distinct from VietQR, which is a payment QR and belongs in the checkout/payment flow, not on the traceability label.
 - Token-protected batch creation, activity updates, and status changes. Send `X-Admin-Token: <KHOA_ADMIN_TOKEN>`. Batch inputs validate required fields, dates, and product references.
 - SQLite entities: `products`, `batches`, `batch_logs`, `orders`, `order_items`, and `events`. Foreign keys connect products, lots, orders, and purchased items. All generated records carry `is_simulated=1`; events captured by `/api/events` carry `is_simulated=0`.
 - Dashboard at `/` with date/category/channel filters; revenue and order KPIs; revenue by month; category, article, and product views; order status; safety signals; an expiry gauge; regional Leaflet map; and content funnel. Click a revenue month or map marker for order drill-down. Dashboard APIs query SQLite.
