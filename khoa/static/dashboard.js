@@ -7,8 +7,16 @@ const query = () => new URLSearchParams({from:fromDate.value,to:toDate.value,cat
 async function loadBatches() {
   const result = await fetch('/api/batches').then(r=>r.json());
   const grid = document.querySelector('#batchGrid');
+  if (!result.items.length) { grid.innerHTML='<div class="empty-state">Chưa có lô truy xuất thật trong database.</div>'; return; }
   grid.innerHTML = result.items.slice(0,8).map((b,i)=>`<a class="batch-card" data-product-id="${escapeHtml(b.product_id)}" href="/trace/${encodeURIComponent(b.id)}"><div class="produce-art art-${i%5}"><span>${['🥬','🍊','🌾','🍅','🍃'][i%5]}</span><img src="/api/batches/${encodeURIComponent(b.id)}/qr.svg" alt="QR ${b.id}" loading="lazy"></div><div class="batch-card-content"><div class="card-meta"><span>${b.category}</span><span class="status status-${b.status}">${statusLabel(b.status)}</span></div><h3>${escapeHtml(b.product_name)}</h3><p>${escapeHtml(b.farm_name)} · ${escapeHtml(b.region)}</p><div class="batch-bottom"><span>Mã lô <b>${escapeHtml(b.id)}</b></span><span>HSD ${b.expires_at}</span></div></div></a>`).join('');
   [...grid.querySelectorAll('.batch-card')].forEach(card=>card.addEventListener('click',()=>track('product_view',{product_id:card.dataset.productId,batch_id:card.href.split('/').pop()})));
+}
+async function loadProducts() {
+  const result = await fetch('/api/products').then(r=>r.json());
+  const grid = document.querySelector('#productGrid');
+  if (!result.items.length) { grid.innerHTML='<div class="empty-state">Chưa có sản phẩm từ nguồn dữ liệu.</div>'; return; }
+  grid.innerHTML = result.items.map(p => '<article class="source-card" data-product-id="' + escapeHtml(p.id) + '"><div class="source-card-top"><span>OCOP · NGUỒN CÔNG KHAI</span><b>' + escapeHtml(p.id) + '</b></div><h3>' + escapeHtml(p.name) + '</h3><p class="producer">' + escapeHtml(p.producer_name || 'Chưa có chủ thể trong nguồn') + '</p><p>' + escapeHtml(p.region || 'Chưa có địa chỉ') + '</p><div class="source-meta">Dữ liệu cập nhật ' + escapeHtml(p.source_as_of || 'không rõ') + '<br><a href="' + escapeHtml(p.source_url) + '" target="_blank" rel="noopener">Xem nguồn ↗</a></div></article>').join('');
+  grid.querySelectorAll('.source-card').forEach(card=>card.addEventListener('click',()=>track('product_view',{product_id:card.dataset.productId})));
 }
 function statusLabel(s){return ({active:'Đang hoạt động',recalled:'Đã thu hồi',expired:'Hết hạn'})[s]||s;}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -27,7 +35,7 @@ async function loadDashboard(){
   kpiOrders.textContent=fmt(d.totals.orders); kpiRevenue.textContent=money(d.totals.revenue); kpiAov.textContent=money(d.totals.average_order_value); kpiExpiry.textContent=fmt(d.expiry.within_30_days);
   const mainCategory=d.category_performance[0], mainArticle=d.article_performance[0];
   const cancelled=d.operations.find(x=>x.status==='cancelled')?.count||0;
-  businessInsight.textContent=d.totals.orders?`${mainCategory?`Danh mục ${mainCategory.category} có doanh thu mô phỏng cao nhất (${money(mainCategory.revenue)}).`:''} ${mainArticle?`Bài ${mainArticle.article_id} gắn với ${fmt(mainArticle.order_count)} đơn hoàn tất.`:''} Tỷ lệ hủy trong tập đơn là ${Math.round(100*cancelled/d.totals.orders)}%. Các chỉ số dùng để minh họa cách đọc dữ liệu, không phải kết luận thị trường.`:'Không có giao dịch phù hợp khoảng lọc để rút ra nhận xét.';
+  businessInsight.textContent=d.totals.orders?'Các chỉ số dưới đây được tổng hợp từ đơn hàng thật trong database.':'Chưa có đơn hàng thật trong database; không hiển thị doanh thu hoặc nhận xét kinh doanh.'
   const monthNames=d.revenue_by_month.map(x=>x.month);
   paint('revenueChart','bar',monthNames,[{label:'Doanh thu',data:d.revenue_by_month.map(x=>x.revenue),color:palette[0]}],{money:true,onClick:(e,els)=>els.length&&showOrders(monthNames[els[0].index])});
   paint('categoryChart','doughnut',d.category_performance.map(x=>x.category),[{label:'Doanh thu',data:d.category_performance.map(x=>x.revenue)}],{money:true});
@@ -35,7 +43,7 @@ async function loadDashboard(){
   paint('productsChart','bar',d.top_products.map(x=>x.name),[{label:'Số lượng',data:d.top_products.map(x=>x.units),color:palette[1]}]);
   paint('opsChart','doughnut',d.operations.map(x=>statusName(x.status)),[{label:'Đơn',data:d.operations.map(x=>x.count),color:palette[3]}]);
   const riskTypes=['payment_failure','suspicious_login','cancelled_order','suspicious_click'];
-  paint('riskChart','bar',riskTypes.map(riskName),[{label:'Mô phỏng',data:riskTypes.map(k=>(d.risks.simulated.find(x=>x.event_type===k)||{}).count||0),color:'#e8aa48'},{label:'Đã ghi nhận',data:riskTypes.map(k=>(d.risks.live.find(x=>x.event_type===k)||{}).count||0),color:'#2e7650'}]);
+  paint('riskChart','bar',riskTypes.map(riskName),[{label:'Đã ghi nhận',data:riskTypes.map(k=>(d.risks.find(x=>x.event_type===k)||{}).count||0),color:'#2e7650'}]);
   const near=d.expiry.within_30_days,total=d.expiry.total;
   paint('expiryChart','doughnut',['Cận hạn','Còn lại'],[{label:'Lô hàng',data:[near,Math.max(0,total-near)],color:'#e8aa48'}],{cutout:'78%'});
   chartRefs.expiryChart.options.rotation=-90;chartRefs.expiryChart.options.circumference=180;chartRefs.expiryChart.update();
@@ -57,22 +65,23 @@ function drawMap(rows){
 function drawFunnel(f){
   const steps=[['page_view','Lượt xem trang'],['product_view','Xem sản phẩm'],['add_to_cart','Thêm vào giỏ'],['begin_checkout','Bắt đầu thanh toán'],['purchase','Đơn mua']];
   const max=Math.max(1,...steps.map(x=>f[x[0]]||0));
-  funnel.innerHTML=steps.map(([key,label],i)=>`<div class="funnel-row"><span>${label}</span><div class="funnel-track"><i style="width:${Math.max(3,100*(f.simulated[key]||0)/max)}%;background:${palette[i]}"></i></div><b>${fmt(f.simulated[key])}</b></div>`).join('')+`<p class="funnel-foot">Event thật ghi trong phiên này: ${steps.map(([key,label])=>`${label} ${fmt(f.live[key]||0)}`).join(' · ')}. Lịch sử mô phỏng được đánh dấu riêng.</p>`;
+  funnel.innerHTML=steps.map(([key,label],i)=>`<div class="funnel-row"><span>${label}</span><div class="funnel-track"><i style="width:${Math.max(3,100*(f[key]||0)/max)}%;background:${palette[i]}"></i></div><b>${fmt(f[key])}</b></div>`).join('')+'<p class="funnel-foot">Chỉ tính event thực được ghi vào database; chưa có event thì giữ nguyên 0.</p>';
 }
 async function showOrders(month=null, region=null){
   const q=query();if(month){q.set('from',`${month}-01`);const [y,m]=month.split('-').map(Number);q.set('to',new Date(y,m,0).toISOString().slice(0,10));}
   const d=await fetch(`/api/dashboard/orders?${q}`).then(r=>r.json());
   const rows=region?d.items.filter(x=>x.region===region):d.items;
   drillTitle.textContent=month?`Tháng ${month}`:region?`Khu vực ${region}`:'100 đơn mới nhất';
-  ordersBody.innerHTML=rows.map(x=>`<tr><td>${escapeHtml(x.id)}</td><td>${x.ordered_at.slice(0,10)}</td><td>${escapeHtml(x.region)}</td><td>${escapeHtml(x.channel)}</td><td>${escapeHtml(x.article_id)}</td><td><span class="status status-${x.status}">${statusName(x.status)}</span></td><td>${money(x.total)}</td></tr>`).join('')||'<tr><td colspan="7">Không có đơn phù hợp.</td></tr>';
+  ordersBody.innerHTML=rows.map(x=>`<tr><td>${escapeHtml(x.id)}</td><td>${x.ordered_at.slice(0,10)}</td><td>${escapeHtml(x.region)}</td><td>${escapeHtml(x.channel)}</td><td>${escapeHtml(x.article_id)}</td><td><span class="status status-${x.status}">${statusName(x.status)}</span></td><td>${money(x.total)}</td></tr>`).join('')||'<tr><td colspan="7">Chưa có đơn thật phù hợp.</td></tr>';
+  if (!rows.length && !month && !region) { drilldown.classList.add('hidden'); return; }
   drilldown.classList.remove('hidden');
 }
 async function init(){
   const now=new Date(), start=new Date(now);start.setDate(start.getDate()-179);
   fromDate.value=start.toISOString().slice(0,10);toDate.value=now.toISOString().slice(0,10);
   const products=await fetch('/api/products').then(r=>r.json());
-  [...new Set(products.items.map(x=>x.category))].forEach(c=>category.add(new Option(c,c)));
-  await loadBatches();track('page_view');await loadDashboard();
+  [...new Set(products.items.map(x=>x.category).filter(Boolean))].forEach(c=>category.add(new Option(c,c)));
+  await Promise.all([loadBatches(),loadProducts()]);track('page_view');await loadDashboard();
 }
 applyFilters.addEventListener('click',loadDashboard);closeDrill.addEventListener('click',()=>drilldown.classList.add('hidden'));
 document.addEventListener('DOMContentLoaded',()=>init().catch(err=>{console.error(err);document.querySelector('#batchGrid').innerHTML='<p>Không tải được dữ liệu. Hãy khởi động lại dịch vụ và thử làm mới.</p>';}));
