@@ -85,3 +85,7 @@ Tích hợp Google Maps API và thanh toán Sandbox là hạng mục dự kiến
 ## 11. Phân công và kế hoạch
 
 Phân công chi tiết, trách nhiệm phối hợp, kế hoạch triển khai, tiêu chí hoàn thành và kịch bản demo được ghi tại [docs/TASK_ASSIGNMENT.md](docs/TASK_ASSIGNMENT.md).
+
+## 12. Module truy xuất và phân tích của Khoa
+
+MVP độc lập cho quản lý lô, QR truy xuất, dữ liệu mô phỏng, event tracking và Dashboard Admin nằm tại [khoa/README.md](khoa/README.md). Module dùng Flask và SQLite, có hướng dẫn chạy, API, mô hình dữ liệu, định nghĩa chỉ số và giới hạn dữ liệu. Để khởi động, xem hướng dẫn trong thư mục đó. Phần này cần được tích hợp vào stack/chung CSDL và cơ chế phân quyền của nhóm sau khi API được thống nhất.
