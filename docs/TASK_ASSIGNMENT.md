@@ -5,7 +5,7 @@
 - Các thành viên cùng thống nhất yêu cầu, luồng nghiệp vụ, dữ liệu dùng chung và lựa chọn công nghệ trước khi bắt đầu triển khai ứng dụng.
 - Phân công dưới đây xác định đầu mối phụ trách; các hạng mục giao nhau cần trao đổi và rà soát chéo.
 - Thay đổi ảnh hưởng đến phạm vi, cấu trúc dữ liệu hoặc luồng demo cần được thông báo cho cả nhóm và cập nhật tài liệu.
-- Dùng dữ liệu mô phỏng trong môi trường học tập; không trình bày dữ liệu này như kết quả kinh doanh thực.
+- Chỉ dùng dữ liệu có nguồn và được phép sử dụng. Không tự sinh sản phẩm, lô, nhật ký, đơn, event hay sự cố để lấp chỗ trống; nếu nguồn chưa có thì để trống và nêu rõ.
 
 ## 2. Phân công theo thành viên
 
@@ -13,7 +13,7 @@
 |---|---|
 | **Hương** | Frontend; giao diện responsive; blog SEO; landing page; Flash Sale; social sharing; UTM và event tracking. Phối hợp thống nhất nội dung, trạng thái giao diện và sự kiện cần theo dõi với các thành viên liên quan. |
 | **Kiệt** | Backend; cơ sở dữ liệu; xác thực và phân quyền; sản phẩm; tồn kho; giỏ hàng; đơn hàng; voucher; Google Maps API; thanh toán Sandbox; bảo mật. Phối hợp thống nhất hợp đồng dữ liệu và luồng tích hợp với giao diện, truy xuất và dashboard. |
-| **Khoa** | Quản lý lô hàng; nhật ký canh tác; truy xuất QR Code; dữ liệu mô phỏng; phân tích dữ liệu; dashboard tương tác. Phối hợp thống nhất cấu trúc dữ liệu lô hàng, sản phẩm và giao dịch để QR và dashboard sử dụng nhất quán. |
+| **Khoa** | Quản lý lô hàng; nhật ký canh tác; truy xuất QR Code; dữ liệu từ nguồn được cấp quyền; phân tích dữ liệu có nguồn; dashboard tương tác. Phối hợp thống nhất cấu trúc dữ liệu lô hàng, sản phẩm và giao dịch để QR và dashboard sử dụng nhất quán. |
 
 ## 3. Kế hoạch triển khai
 
@@ -22,7 +22,7 @@ Thời lượng từng giai đoạn do nhóm xác định theo lịch môn học
 | Giai đoạn | Công việc chính | Đầu ra / điểm rà soát |
 |---|---|---|
 | 1. Thống nhất yêu cầu | Chốt MVP, vai trò, luồng nghiệp vụ, dữ liệu, lựa chọn công nghệ và cách demo; ghi nhận phụ thuộc tích hợp. | Phạm vi và luồng được cả nhóm thống nhất; danh sách quyết định và câu hỏi còn mở. |
-| 2. Thiết kế và chuẩn bị dữ liệu | Thống nhất cấu trúc sản phẩm, lô hàng, nhật ký, đơn và sự kiện; lập kế hoạch dữ liệu mô phỏng, nội dung và dashboard. | Mô hình dữ liệu/đặc tả giao tiếp được rà soát; quy ước mã và dữ liệu dùng chung. |
+| 2. Thiết kế và chuẩn bị dữ liệu | Thống nhất cấu trúc sản phẩm, lô hàng, nhật ký, đơn và sự kiện; lập kế hoạch thu nhận dữ liệu thật, quyền truy cập và dashboard. | Mô hình dữ liệu/đặc tả giao tiếp được rà soát; quy ước mã và dữ liệu dùng chung. |
 | 3. Xây dựng các hạng mục | Phát triển các phần theo phân công; tích hợp dần giao diện, nghiệp vụ, QR và dữ liệu. | Từng luồng chính có thể trình diễn; lỗi và phụ thuộc được ghi nhận, phân công xử lý. |
 | 4. Tích hợp và rà soát | Kiểm tra luồng xuyên suốt, quyền truy cập, dữ liệu hiển thị, responsive, QR, dashboard và tích hợp Sandbox nếu khả dụng. | Đối chiếu tiêu chí hoàn thành; chuẩn bị dữ liệu và tài khoản demo; thống nhất phương án dự phòng cho dịch vụ ngoài. |
 | 5. Hoàn thiện demo và báo cáo | Chạy thử kịch bản, rà soát nội dung thuyết trình và giới hạn MVP; cập nhật tài liệu. | Demo có thể thực hiện nhất quán; tài liệu và kết quả phản ánh đúng trạng thái triển khai. |
@@ -38,12 +38,11 @@ Thời lượng từng giai đoạn do nhóm xác định theo lịch môn học
 
 ## 5. Dữ liệu và dashboard
 
-- Chuẩn bị **50–100 sản phẩm** với mã định danh ổn định, danh mục, giá, đơn vị bán và trạng thái hàng phù hợp.
-- Tạo **200–500 giao dịch mô phỏng trong 3–6 tháng**. Tối thiểu dữ liệu cần có ngày, mã đơn, sản phẩm, số lượng, giá trị và trạng thái để tổng hợp các chỉ số đã chọn.
-- Nếu cần dữ liệu khách hàng, chỉ dùng định danh giả lập; không đưa thông tin cá nhân thật vào bộ dữ liệu demo.
-- Khoa phụ trách chuẩn bị dữ liệu mô phỏng và phân tích; Kiệt phối hợp để bảo đảm dữ liệu phù hợp cấu trúc nghiệp vụ; Hương phối hợp với cách trình bày và theo dõi sự kiện.
-- Dashboard có tối thiểu **5 biểu đồ tương tác**, dự kiến gồm doanh thu theo thời gian, số đơn theo thời gian hoặc trạng thái, sản phẩm bán chạy, cơ cấu danh mục và giá trị đơn trung bình. Nhóm thống nhất định nghĩa chỉ số, bộ lọc và cách xử lý dữ liệu thiếu trước khi hoàn thiện.
-- Gắn nhãn dữ liệu mô phỏng trong dashboard và trong phần trình bày; không suy diễn dữ liệu mẫu thành bằng chứng về hiệu quả thị trường.
+- Mục tiêu **50–100 sản phẩm có nguồn và quyền sử dụng**. Hiện module có 5 bản ghi thực phẩm lấy từ trang công khai OCOP Sơn La; API đầy đủ yêu cầu tài khoản.
+- Đơn hàng 3–6 tháng chỉ nạp từ database doanh nghiệp được ủy quyền; không tự sinh giao dịch, khách hàng, event hay sự cố.
+- Khoa nhập dữ liệu batch/log từ đơn vị chịu trách nhiệm; Kiệt cấp kết nối database và schema; Hương phối hợp cách hiển thị nguồn và trường còn thiếu.
+- Dashboard có thể trình bày tối thiểu 5 biểu đồ khi database có đủ dữ liệu. Khi chưa có, hiển thị trạng thái rỗng/0 và không tạo số liệu thay thế.
+- Lưu nguồn, ngày trích xuất, phạm vi, giấy phép/quyền truy cập và thống kê bản ghi cho mỗi lần nhập.
 
 ## 6. Tiêu chí hoàn thành
 
@@ -64,18 +63,18 @@ Thời lượng từng giai đoạn do nhóm xác định theo lịch môn học
 
 ### Dữ liệu và dashboard
 
-- Quy mô dữ liệu nằm trong khoảng 50–100 sản phẩm và 200–500 giao dịch mô phỏng trải trên 3–6 tháng, hoặc sai khác được nhóm giải thích rõ trong báo cáo.
+- Sản phẩm, batch, event và đơn hàng phải truy nguyên được về nguồn được cấp quyền. Không yêu cầu đạt số lượng bằng dữ liệu tự sinh; thiếu dữ liệu thì ghi nhận thiếu.
 - Tối thiểu 5 biểu đồ có tương tác phù hợp (ví dụ chọn khoảng thời gian, danh mục hoặc xem chi tiết); biểu đồ phản ánh đúng dữ liệu nguồn và định nghĩa chỉ số.
-- Nhãn mô phỏng, đơn vị, thời gian và trạng thái dữ liệu được thể hiện đủ để người xem hiểu.
+- Nguồn và thời điểm nhập được thể hiện; trường không có trong nguồn để trống, không ước lượng thành dữ liệu thật.
 
 ## 7. Kịch bản demo đề xuất
 
-1. **Giới thiệu:** nêu bài toán, mô hình B2C Smart Retail, phạm vi MVP và thông báo dữ liệu dùng cho demo là dữ liệu mô phỏng.
+1. **Giới thiệu:** nêu bài toán, mô hình B2C Smart Retail, phạm vi MVP và thông báo phạm vi nguồn và bản ghi nào chưa có trong database.
 2. **Khám phá sản phẩm:** mở landing page, duyệt hoặc lọc danh mục, xem chi tiết sản phẩm, ưu đãi và nội dung liên quan.
 3. **Truy xuất nguồn gốc:** quét hoặc mở QR mẫu; trình bày mã lô, thông tin sản phẩm, nhật ký canh tác và các mốc được khai báo.
 4. **Mua hàng:** đăng nhập tài khoản demo nếu cần; thêm hàng vào giỏ, cập nhật số lượng, áp dụng voucher, nhập địa chỉ và tạo đơn.
 5. **Thanh toán và đơn hàng:** minh họa trạng thái thanh toán Sandbox nếu tích hợp khả dụng, sau đó xem trạng thái đơn; nếu dịch vụ ngoài không khả dụng, dùng phương án dự phòng đã chuẩn bị và nêu rõ giới hạn.
-6. **Quản lý và phân tích:** xem dữ liệu sản phẩm/lô hàng theo vai trò quản lý, mở dashboard, thao tác với ít nhất 5 biểu đồ/bộ lọc và giải thích chỉ số từ dữ liệu mô phỏng.
+6. **Quản lý và phân tích:** xem dữ liệu sản phẩm/lô hàng theo vai trò quản lý, mở dashboard, thao tác với ít nhất 5 biểu đồ/bộ lọc và giải thích chỉ số từ giao dịch thật; nếu database chưa có giao dịch thì trình bày trạng thái chưa có dữ liệu.
 7. **Kết thúc:** tóm tắt kết quả, giới hạn MVP và các hướng phát triển tiếp theo.
 
 ## 8. Danh sách chuẩn bị trước buổi demo
@@ -84,4 +83,4 @@ Thời lượng từng giai đoạn do nhóm xác định theo lịch môn học
 - QR Code mẫu được kiểm tra và dẫn đến đúng bản ghi lô hàng.
 - Dashboard có đủ dữ liệu để hiển thị ít nhất 5 biểu đồ tương tác.
 - Có ảnh chụp hoặc phương án trình bày dự phòng cho tích hợp phụ thuộc mạng/dịch vụ ngoài.
-- Các thành viên thống nhất thứ tự trình bày, người chuyển màn hình và thông điệp về dữ liệu mô phỏng.
+- Các thành viên thống nhất thứ tự trình bày, người chuyển màn hình và thông tin nguồn, quyền sử dụng và giới hạn dữ liệu.

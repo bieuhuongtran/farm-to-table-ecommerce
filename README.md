@@ -16,21 +16,21 @@ Người tiêu dùng ngày càng quan tâm đến chất lượng, độ an toà
 - Nhật ký sản xuất và thông tin lô hàng nếu được trình bày có cấu trúc có thể giúp tăng khả năng kiểm chứng và niềm tin.
 - Dữ liệu giao dịch có thể hỗ trợ nhóm minh họa hoạt động kinh doanh và theo dõi một số chỉ số vận hành.
 
-Các nhận định trên là bối cảnh định hướng của đề tài; MVP sử dụng dữ liệu mô phỏng và không đại diện cho chứng nhận chất lượng hay kiểm định độc lập.
+Các nhận định trên là bối cảnh định hướng. Dữ liệu sản phẩm phải có nguồn; danh sách OCOP không tự chứng minh sản phẩm hiện còn chứng nhận hoặc là hữu cơ.
 
 ## 3. Mục tiêu
 
 1. Mô tả và hiện thực hóa luồng mua sắm B2C trực tuyến cho nông sản sạch và thực phẩm hữu cơ.
 2. Cung cấp thông tin sản phẩm, lô hàng, nhật ký canh tác và trang truy xuất qua QR Code.
 3. Minh họa các bước từ tìm sản phẩm, thêm vào giỏ, áp dụng voucher đến tạo đơn hàng trong môi trường trình diễn.
-4. Tạo dữ liệu mô phỏng có cấu trúc để trình bày hoạt động kinh doanh qua dashboard tương tác.
+4. Tổng hợp đơn hàng và event thực đã được phép sử dụng trên dashboard; không tự tạo dữ liệu lịch sử.
 5. Hoàn thiện tài liệu, tiêu chí nghiệm thu và kịch bản demo thống nhất cho nhóm.
 
 ## 4. Mô hình B2C Smart Retail
 
-Mô hình định hướng là **Business-to-Consumer (B2C)**: nền tảng đóng vai trò kênh bán lẻ số, giúp người mua khám phá và đặt hàng trực tiếp từ danh mục sản phẩm của các nhà cung cấp được giới thiệu trên hệ thống. Thành phần Smart Retail trong phạm vi đề tài tập trung vào trải nghiệm đa kênh số, thông tin sản phẩm và nguồn gốc có thể tra cứu, khuyến mại, theo dõi đơn hàng và sử dụng dữ liệu mô phỏng để quan sát hoạt động bán hàng.
+Mô hình định hướng là **Business-to-Consumer (B2C)**: nền tảng đóng vai trò kênh bán lẻ số, giúp người mua khám phá và đặt hàng trực tiếp từ danh mục sản phẩm của các nhà cung cấp được giới thiệu trên hệ thống. Thành phần Smart Retail trong phạm vi đề tài tập trung vào trải nghiệm đa kênh số, thông tin sản phẩm và nguồn gốc có thể tra cứu, khuyến mại, theo dõi đơn hàng và sử dụng dữ liệu đơn/event thực đã được cho phép để quan sát hoạt động bán hàng.
 
-Luồng nghiệp vụ dự kiến: nhà cung cấp/nhóm quản trị cập nhật sản phẩm và thông tin lô hàng → người mua tìm kiếm, xem chi tiết và quét QR để tra cứu → thêm sản phẩm vào giỏ, áp dụng ưu đãi và nhập thông tin giao hàng → tạo đơn và thực hiện thanh toán Sandbox (nếu tích hợp được trong môi trường demo) → theo dõi đơn; dữ liệu mô phỏng được tổng hợp trên dashboard.
+Luồng nghiệp vụ dự kiến: nhà cung cấp/nhóm quản trị cập nhật sản phẩm và thông tin lô hàng → người mua tìm kiếm, xem chi tiết và quét QR để tra cứu → thêm sản phẩm vào giỏ, áp dụng ưu đãi và nhập thông tin giao hàng → tạo đơn và thực hiện thanh toán Sandbox (nếu tích hợp được trong môi trường demo) → theo dõi đơn; chỉ giao dịch và event thật mới được tổng hợp trên dashboard.
 
 ## 5. Đối tượng người dùng
 
@@ -57,30 +57,30 @@ Luồng nghiệp vụ dự kiến: nhà cung cấp/nhóm quản trị cập nh�
 - Luồng mua hàng và tra cứu nguồn gốc có phản hồi rõ ràng; dữ liệu trình bày nhất quán giữa các màn hình.
 - Áp dụng xác thực, phân quyền và xử lý dữ liệu đầu vào phù hợp với phạm vi bài tập; không đưa thông tin bí mật vào kho mã nguồn.
 - Các trạng thái lỗi, dữ liệu trống và thao tác thành công cần được thông báo dễ hiểu.
-- Tài liệu hướng dẫn demo cần nêu rõ dữ liệu nào là mô phỏng; QR Code chỉ phản ánh thông tin được nhập vào hệ thống.
+- Tài liệu hướng dẫn demo cần dẫn nguồn dữ liệu và nêu rõ trường nào chưa xác minh; không tạo dữ liệu giả hoặc tuyên bố chứng nhận không có căn cứ.
 - Các lựa chọn công nghệ, kiến trúc và dịch vụ tích hợp sẽ do nhóm thống nhất trước khi triển khai; tài liệu này không chỉ định công nghệ.
 
 ## 8. Phạm vi MVP
 
-**Trong phạm vi:** danh mục sản phẩm; tài khoản và vai trò cơ bản; giỏ hàng và tạo đơn; voucher ở mức demo; thông tin lô hàng và nhật ký canh tác; truy xuất bằng QR Code; dữ liệu giao dịch mô phỏng; dashboard tối thiểu 5 biểu đồ tương tác; giao diện responsive và các nội dung/hoạt động tiếp thị được phân công.
+**Trong phạm vi:** danh mục sản phẩm; tài khoản và vai trò cơ bản; giỏ hàng và tạo đơn; voucher ở mức demo; thông tin lô hàng và nhật ký canh tác; truy xuất bằng QR Code; dữ liệu giao dịch từ database thật; dashboard hiển thị các chỉ số có dữ liệu nguồn; giao diện responsive và các nội dung/hoạt động tiếp thị được phân công.
 
-**Ngoài phạm vi:** vận hành thương mại thực tế; xác minh chứng nhận hữu cơ độc lập; thanh toán tiền thật; tích hợp kho vận hoặc hệ thống bên ngoài chưa được nhóm thống nhất; dự báo hoặc kết luận kinh doanh dựa trên dữ liệu mô phỏng như thể là dữ liệu thực.
+**Ngoài phạm vi:** vận hành thương mại thực tế; xác minh chứng nhận hữu cơ độc lập; thanh toán tiền thật; tích hợp kho vận hoặc hệ thống bên ngoài chưa được nhóm thống nhất; tạo giao dịch/lô giả để làm đẹp dashboard hoặc trình bày dữ liệu không có nguồn như dữ liệu thực.
 
 Tích hợp Google Maps API và thanh toán Sandbox là hạng mục dự kiến trong phân công; khả năng và cách tích hợp cần được nhóm thống nhất. Không lưu trữ thông tin thanh toán thật trong MVP.
 
 ## 9. Dữ liệu và dashboard dự kiến
 
-- Danh mục gồm **50–100 sản phẩm**.
-- **200–500 giao dịch mô phỏng** trải trên khoảng **3–6 tháng**, có ngày giao dịch, sản phẩm, số lượng, giá trị và trạng thái phù hợp cho phân tích.
-- Dữ liệu sản phẩm và giao dịch cần nhất quán, có thể truy nguyên về bộ dữ liệu mô phỏng và được ghi chú rõ trong demo.
+- Mục tiêu danh mục **50–100 sản phẩm có nguồn được phép sử dụng**; hiện module nhập 5 bản ghi thực phẩm OCOP đang hiển thị công khai. Cổng Sơn La công bố 216 dòng, nhưng API yêu cầu Basic auth.
+- Giao dịch, batch, nhật ký và event chỉ nhập từ database/nhà cung cấp được ủy quyền; hiện module không có các bản ghi này. Không tạo 200–500 giao dịch giả.
+- Nếu chưa được cấp quyền hoặc nguồn không có dữ liệu, để trống và ghi rõ giới hạn; dashboard không tính chỉ số thiếu nguồn.
 - Dashboard có **tối thiểu 5 biểu đồ tương tác**. Các góc nhìn dự kiến gồm doanh thu theo thời gian, số đơn theo thời gian/trạng thái, sản phẩm bán chạy, cơ cấu danh mục và giá trị đơn trung bình. Bộ lọc thời gian/danh mục được áp dụng khi dữ liệu hỗ trợ.
 
 ## 10. Kết quả dự kiến
 
 - Tài liệu mô tả bài toán, phạm vi, phân công, kế hoạch và tiêu chí hoàn thành.
 - MVP minh họa được luồng mua sắm B2C và tra cứu nguồn gốc lô hàng bằng QR Code.
-- Bộ dữ liệu mô phỏng theo quy mô dự kiến và dashboard có ít nhất 5 biểu đồ tương tác.
-- Kịch bản demo có thể thực hiện nhất quán; các giới hạn, dữ liệu mô phỏng và tích hợp Sandbox được trình bày minh bạch.
+- Bộ dữ liệu có nguồn và dashboard; dữ liệu giao dịch/batch chỉ xuất hiện sau khi được kết nối hợp lệ.
+- Kịch bản demo có thể thực hiện nhất quán; nguồn dữ liệu, trường chưa có, quyền sử dụng dữ liệu và tích hợp Sandbox được trình bày minh bạch.
 
 ## 11. Phân công và kế hoạch
 
@@ -88,4 +88,4 @@ Phân công chi tiết, trách nhiệm phối hợp, kế hoạch triển khai, 
 
 ## 12. Module truy xuất và phân tích của Khoa
 
-MVP độc lập cho quản lý lô, QR truy xuất, dữ liệu mô phỏng, event tracking và Dashboard Admin nằm tại [khoa/README.md](khoa/README.md). Module dùng Flask và SQLite, có hướng dẫn chạy, API, mô hình dữ liệu, định nghĩa chỉ số và giới hạn dữ liệu. Để khởi động, xem hướng dẫn trong thư mục đó. Phần này cần được tích hợp vào stack/chung CSDL và cơ chế phân quyền của nhóm sau khi API được thống nhất.
+Module truy xuất và phân tích của Khoa nằm tại [khoa/README.md](khoa/README.md). Module mặc định cấu hình MySQL/InnoDB và nạp 5 bản ghi OCOP công khai có dẫn nguồn; không tự sinh đơn hàng, lô, nhật ký hay event lịch sử. Schema dùng tiền tố `khoa_`; server MySQL thật chưa kết nối do thông tin máy chủ chưa được cung cấp. Xem giới hạn và checklist tích hợp trong tài liệu module.

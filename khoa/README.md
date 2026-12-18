@@ -1,56 +1,57 @@
-# Khoa: Traceability, QR & Analytics MVP
+# Khoa: Traceability and Analytics
 
-This self-contained Flask/SQLite module delivers the batch traceability, QR, demo data, event capture, and interactive dashboard assigned to Khoa. It is a project MVP with simulated history, not a production certification or a verified supply-chain record. The module is isolated until the team agrees on a shared application stack and API contract.
+This module uses MySQL 8/InnoDB by default with `utf8mb4`, SQLAlchemy, and PyMySQL. It creates **tables inside a pre-created MySQL database**; it does not create a database or connect to an existing remote database unless its connection settings are supplied. Tables are namespaced with `khoa_` to avoid colliding with Kiệt's product/order tables. Local SQLite is available only as an explicit development option.
 
-## Run locally
+## Source data and provenance
 
-From this directory, use Python 3.10+:
+- Source: [Son La Open Data Portal — OCOP product dataset](https://data.sonla.gov.vn/iframe/detail_data/du-lieu-cac-san-pham-ocop). The page names the Department of Agriculture and Environment as provider and shows 14 February 2025 as its last update.
+- `data/ocop_sonla_public.csv` contains five food product records visible in the public table: honey, coffee powder, coffee husk tea, chẩm chéo, and smoked buffalo. Producer/address, source URL, and source date are preserved. The source provides no price, retail category, lot, or cultivation log, so those fields remain empty.
+- The portal lists 216 records and documents a Basic-authenticated API. An unauthenticated request returned 401, so the remaining records are not imported. Obtain an authorized export or API account to expand the catalogue.
+- No sales, batches, farm logs, web history, or security incidents are generated. Their tables start empty. Dashboard metrics remain zero until the authorized MySQL database receives actual records/events.
+- An OCOP listing does not establish organic certification or current product status; verify these with the producer before commercial claims.
+
+## Configure MySQL
+
+The target MySQL database must already exist. Put its connection details in an untracked `.env` or a secret manager; create a least-privilege account with `CREATE`, `SELECT`, `INSERT`, and `UPDATE` on that database. Never commit credentials.
 
 ```powershell
 py -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
-$env:KHOA_ADMIN_TOKEN = "replace-with-a-long-random-local-token"
+# Set actual DB_HOST, DB_NAME, DB_USER, DB_PASSWORD and KHOA_ADMIN_TOKEN in .env
 python app.py
 ```
 
-Open `http://127.0.0.1:5000`. On first run, SQLite schema and deterministic synthetic records are created at `data/farm_traceability.sqlite3`. The seed contains 75 products, 75 batches (4 timeline entries each), and 320 simulated orders over 180 days. Delete the ignored database file to reseed. Before making product labels for a real deployment, set `PUBLIC_BASE_URL` to a stable, externally reachable HTTPS origin; never print the localhost development URL.
+On the first request, the app creates only the `khoa_*` tables and imports the five source-backed product rows if `khoa_products` is empty. It does not drop or migrate tables. Review `schema.mysql.sql` before granting `CREATE` on a managed database. If local-only work is needed, set `DB_ENGINE=sqlite` and `DATABASE_PATH=data/local.sqlite3`; do not confuse that file with your managed database.
 
-## Features and data model
+To connect to your MySQL instance, this workspace still needs the host/port, database name, and an account configured via the protected environment. No MySQL service/client or target connection was available here, so table creation against your server has not yet been run.
 
-- Public `/trace/<batch_id>` record with product, farm, region, planting/harvest/packing/expiry dates, status, and chronological grower activity log. Unknown IDs return 404; recalled and expired status is explicit. No private data is encoded in QR.
-- Scannable traceability QR SVG at `/api/batches/<batch_id>/qr.svg` (pure Python; the code contains only a public trace URL). This is deliberately distinct from VietQR, which is a payment QR and belongs in the checkout/payment flow, not on the traceability label.
-- Token-protected batch creation, activity updates, and status changes. Send `X-Admin-Token: <KHOA_ADMIN_TOKEN>`. Batch inputs validate required fields, dates, and product references.
-- SQLite entities: `products`, `batches`, `batch_logs`, `orders`, `order_items`, and `events`. Foreign keys connect products, lots, orders, and purchased items. All generated records carry `is_simulated=1`; events captured by `/api/events` carry `is_simulated=0`.
-- Dashboard at `/` with date/category/channel filters; revenue and order KPIs; revenue by month; category, article, and product views; order status; safety signals; an expiry gauge; regional Leaflet map; and content funnel. Click a revenue month or map marker for order drill-down. Dashboard APIs query SQLite.
+## Khoa scope status
 
-## API
+| Requirement | Current state |
+|---|---|
+| Supplier/product schema and source attribution | Implemented for the five public OCOP records; the portal API's other 211 records require authorized access. |
+| Batch and cultivation logs | MySQL schema, create-batch, batch field update, append-log, and status APIs exist; **actual batch data, log correction/history, and actor audit are missing**. |
+| QR trace page | Implemented; codes point to public HTTPS trace URLs when `PUBLIC_BASE_URL` is configured. No real batch means no QR is issued. |
+| 50–100 products; 200–500 orders over 3–6 months | **Not met**: only five source rows are accessible; no authorized transaction source is connected. No rows are fabricated. |
+| Event/UTM capture | API and page/product view capture exist. Hương's frontend and Kiệt's transaction/payment events are not integrated. Browser events are requests, not verified unique humans. |
+| Dashboard | Nine interactive views and filters are implemented. With no actual orders, batches, or incidents, the charts show no business data; not ready for an evidence-based demo. |
+| MySQL deployment | MySQL default, schema, UTF-8, namespaced tables and connection settings are implemented. **Not verified against a running MySQL server**; the managed server connection is still required. |
+| Metric reconciliation/insights | **Pending**: document source-to-dashboard reconciliation and provide evidence-based insights after authorized orders/batches are connected. |
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/health` | Readiness and seed counts |
-| GET | `/api/products` | Product list for UI integration |
-| GET | `/api/batches` | Batch list and QR link metadata |
-| GET | `/api/batches/<id>/qr.svg` | Unique QR image for public trace URL |
-| POST | `/api/batches` | Create a batch; admin token required |
-| POST | `/api/batches/<id>/logs` | Append a real batch log; admin token required |
-| PATCH | `/api/batches/<id>/status` | Set `active`, `recalled`, or `expired`; admin token required |
-| POST | `/api/events` | Record an allowlisted web event as real activity |
-| POST | `/api/operations` | Record payment/login/cancel/click incident; admin token required |
-| GET | `/api/dashboard?from=YYYY-MM-DD&to=YYYY-MM-DD&category=all&channel=all` | Dashboard aggregates |
-| GET | `/api/dashboard/orders?...` | Up to 100 matching orders for drill-down |
+## Tables and API
 
-Events accepted: `page_view`, `product_view`, `add_to_cart`, `begin_checkout`, `purchase`, `click_share`. Optional context includes `product_id`, `batch_id`, `order_id`, `article_id`, `utm_source`, `utm_campaign`, `device_type`, and `region`.
+Namespaced tables are defined in [`schema.mysql.sql`](schema.mysql.sql): `khoa_products`, `khoa_batches`, `khoa_batch_logs`, `khoa_orders`, `khoa_order_items`, `khoa_events`, and `khoa_risk_events`. Foreign keys link batches to products and order items to order/product/batch records. Dashboard metrics use completed-order revenue, completed order count/AOV, date/category/channel filters, and batch expiry dates. The order map requires actual order latitude/longitude; it does not infer customer location from producer coordinates. API routes include `GET /api/health`, `GET /api/products`, `GET /api/batches`, `GET /api/dashboard`, `POST /api/events`, and token-protected batch/operation writes. `purchase` is not accepted from anonymous browser events; payment-confirmed events must come from the trusted transaction service.
 
-## Metric definitions and limitations
+QR here is for traceability, not payment. VietQR belongs in checkout. Real printed codes need a stable public HTTPS `PUBLIC_BASE_URL` and a batch record whose details were provided by the responsible producer.
 
-- Revenue and average order value include `completed` orders only. Total orders includes every status. Category/article values are grouped from synthetic order records; the article mapping is illustrative attribution, not causal evidence.
-- Safety signals are stored in `risk_events`; seeded incidents are simulated and records submitted through `/api/operations` are real. The dashboard keeps these series distinct.
-- The map locates orders by region using representative product coordinates, not customer addresses. Expiry KPI counts all batches expiring within the next 30 days.
-- Funnel history is generated from simulated events; new browser events are stored separately and shown separately. Seeded data are clearly marked and must not be presented as real sales or organic certification.
-- This demo token guard is a bridge until it is connected to the team's account/role system. Use HTTPS and a strong secret outside localhost. Do not expose the development server publicly.
+## Integration dependencies
 
-## Integration notes
+The module currently has its own namespaced catalog/order tables. To analyze real orders, Kiệt must provide the MySQL schema/view or a read-only mapping from the commerce order/order-item tables; copying orders into a duplicate table without a defined sync would be unsafe. The national traceability system and the Son La API both require authorized access for detailed records. Supply authorized exports/credentials through a secure channel; do not send secrets in Git or chat.
 
-Ask Kiệt to map `products`/`batches` to the shared catalog and inventory IDs and replace the standalone admin-token gate with the agreed role middleware. The dashboard reads the module's SQLite database directly; replace the repository layer with the shared database connection after schema agreement. Frontend event payload names follow the assignment. Keep migrations and event field names versioned when merging into the group app.
+## Handoff audit
+
+The module is an implemented MVP, not a completed production handoff. Local SQLite smoke checks cover page/API availability and empty-data behavior; the QR endpoint returns 404 for an unknown batch. The MySQL DDL and connection path are present, but were not exercised because no authorized server settings or MySQL service were available in this workspace. No database has been created on the owner's server.
+
+Still required for acceptance: connect to the owner's MySQL database; agree with Kiệt on commerce order/event schemas; import authorized product and transaction data; enter producer-sourced batches/logs; reconcile dashboard totals against source rows; capture responsive/Lighthouse and demo evidence; and run integration/security checks. The current five catalog rows and zero transaction/batch rows cannot satisfy the planned 50–100 product and historical dashboard demonstration. That is an access/data dependency, not a reason to fabricate records.
