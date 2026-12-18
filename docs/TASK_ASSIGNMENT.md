@@ -44,6 +44,22 @@ Thời lượng từng giai đoạn do nhóm xác định theo lịch môn học
 - Dashboard có thể trình bày tối thiểu 5 biểu đồ khi database có đủ dữ liệu. Khi chưa có, hiển thị trạng thái rỗng/0 và không tạo số liệu thay thế.
 - Lưu nguồn, ngày trích xuất, phạm vi, giấy phép/quyền truy cập và thống kê bản ghi cho mỗi lần nhập.
 
+## 5.1. Đầu vào cần bàn giao để hoàn thành mục C — Khoa
+
+Các đầu vào dưới đây là phụ thuộc của nhóm và chủ sở hữu dữ liệu; không thay bằng dữ liệu tự tạo. Cấu hình bí mật phải được cung cấp qua `.env`/secret manager, không gửi trong chat hoặc commit lên Git.
+
+| Đầu vào cần có | Người/đơn vị bàn giao | Điều kiện hoàn thành |
+|---|---|---|
+| MySQL host/port, tên database đã tạo, user và quyền trên schema; xác nhận được phép tạo các bảng `khoa_*` | Chủ database/Kiệt | Kết nối được bằng cấu hình bí mật; rà soát schema và kiểm tra khởi tạo trên MySQL thật. Không tự tạo database trên máy chủ quản lý. |
+| Schema hoặc view đọc được cho sản phẩm, đơn hàng, chi tiết đơn, trạng thái thanh toán, khu vực/tọa độ, bài viết và nguồn UTM | Kiệt | Chốt khóa nối `product_id`/`batch_id`/`order_id`, trạng thái được tính là hoàn tất, cách xử lý hủy/hoàn tiền và nguồn doanh thu; dùng view chỉ đọc nếu dữ liệu thuộc hệ thống khác. |
+| Hợp đồng event chung và nơi phát event | Kiệt + Hương | Chốt tên/payload cho `page_view`, `product_view`, `add_to_cart`, `begin_checkout`, `purchase`, `click_share` và UTM/device/article; `purchase` chỉ ghi từ backend sau khi xác nhận giao dịch, không tin event trình duyệt. |
+| Danh mục sản phẩm có quyền sử dụng và hồ sơ lô/nhật ký do nhà cung cấp xác nhận | Chủ dữ liệu/nhà cung cấp; Kiệt hỗ trợ nguồn sản phẩm | Có nguồn, ngày lấy, đơn vị cung cấp, mã lô, mốc thời gian, địa điểm/hoạt động và tài liệu tham chiếu nếu có. Trường thiếu để trống; không suy ra chứng nhận hữu cơ. Cổng Sơn La cần tài khoản/API được ủy quyền hoặc file export hợp lệ. |
+| Quyền dùng dữ liệu đơn hàng lịch sử và dữ liệu sự cố | Chủ database/Kiệt | Có phạm vi thời gian và quyền truy cập rõ; loại bỏ/che thông tin cá nhân không cần cho dashboard. Không tạo đơn, event hay sự cố để đạt số lượng mục tiêu. |
+| URL HTTPS công khai và cách tích hợp trang truy xuất vào website | Kiệt + Hương | QR trỏ tới đúng trang batch công khai, không chứa dữ liệu nhạy cảm; giao diện thể hiện nguồn và trạng thái thiếu/thu hồi/hết hạn. QR truy xuất không thay cho VietQR thanh toán. |
+| Kịch bản và bằng chứng nghiệm thu | Khoa + cả nhóm | Kiểm tra tối thiểu 5 biểu đồ/bộ lọc, drill-down, geo-map khi có tọa độ, hạn dùng, funnel và cảnh báo; đối soát tổng đơn/doanh thu với nguồn; lưu kết quả test, ảnh demo và giới hạn dữ liệu. |
+
+Khoa cập nhật trạng thái từng đầu vào và kết quả đối soát trong `khoa/README.md`. Chỉ xác nhận mục C hoàn tất sau khi các tích hợp được kiểm thử với nguồn MySQL được cấp quyền; khi chưa có dữ liệu, dashboard phải thể hiện rỗng/0 và ghi rõ lý do.
+
 ## 6. Tiêu chí hoàn thành
 
 ### Tài liệu và phạm vi
