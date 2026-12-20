@@ -1,0 +1,846 @@
+"""Kiệt's commerce backend for the Farm-to-Table E-commerce MVP.
+
+The module owns only kiet_* tables and read-only kiet_dashboard_* views.
+It never writes to Khoa's khoa_* tables.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+from functools import wraps
+from pathlib import Path
+
+from dotenv import load_dotenv
+from flask import Flask, g, jsonify, request, session
+from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import inspect, or_, text
+from sqlalchemy.exc import IntegrityError
+from werkzeug.security import check_password_hash, generate_password_hash
+
+ROOT = Path(__file__).resolve().parent
+load_dotenv(ROOT / ".env")
+
+app = Flask(__name__)
+app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "local-development-only-change-me")
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = os.getenv("COOKIE_SECURE", "0") == "1"
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True}
+
+DB_ENGINE = os.getenv("DB_ENGINE", "sqlite").lower()
+if DB_ENGINE == "sqlite":
+    db_path = Path(os.getenv("DATABASE_PATH", ROOT / "data" / "kiet_local.sqlite3"))
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{db_path.resolve().as_posix()}"
+elif DB_ENGINE == "mysql":
+    required = ("DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD")
+    missing = [name for name in required if not os.getenv(name)]
+    if missing:
+        raise RuntimeError("Thiếu cấu hình MySQL: " + ", ".join(missing))
+    from sqlalchemy.engine import URL
+    app.config["SQLALCHEMY_DATABASE_URI"] = URL.create(
+        "mysql+pymysql", username=os.environ["DB_USER"], password=os.environ["DB_PASSWORD"],
+        host=os.environ["DB_HOST"], port=int(os.getenv("DB_PORT", "3306")),
+        database=os.environ["DB_NAME"], query={"charset": "utf8mb4"}
+    )
+else:
+    raise RuntimeError("DB_ENGINE chỉ hỗ trợ sqlite hoặc mysql.")
+
+db = SQLAlchemy(app)
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def money(value) -> int:
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, TypeError):
+        raise ValueError("Giá trị tiền không hợp lệ.")
+    if amount < 0 or amount != amount.quantize(Decimal("1")):
+        raise ValueError("Giá trị tiền phải là số nguyên không âm.")
+    return int(amount)
+
+
+def json_error(message: str, status: int = 400):
+    return jsonify(error=message), status
+
+
+class User(db.Model):
+    __tablename__ = "kiet_users"
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(191), unique=True, nullable=False, index=True)
+    full_name = db.Column(db.String(160), nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
+    role = db.Column(db.String(20), nullable=False, default="customer")
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+
+class Product(db.Model):
+    __tablename__ = "kiet_products"
+    id = db.Column(db.Integer, primary_key=True)
+    sku = db.Column(db.String(80), unique=True, nullable=False, index=True)
+    name = db.Column(db.String(255), nullable=False)
+    description = db.Column(db.Text)
+    category = db.Column(db.String(128))
+    price = db.Column(db.BigInteger, nullable=False)
+    unit = db.Column(db.String(64))
+    stock_quantity = db.Column(db.Integer, nullable=False, default=0)
+    producer_name = db.Column(db.String(255))
+    region = db.Column(db.String(512))
+    source_url = db.Column(db.String(1024))
+    source_as_of = db.Column(db.Date)
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class InventoryMovement(db.Model):
+    __tablename__ = "kiet_inventory_movements"
+    id = db.Column(db.Integer, primary_key=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("kiet_products.id"), nullable=False, index=True)
+    change_quantity = db.Column(db.Integer, nullable=False)
+    reason = db.Column(db.String(255), nullable=False)
+    reference = db.Column(db.String(191))
+    actor_user_id = db.Column(db.Integer, db.ForeignKey("kiet_users.id"))
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+
+class CartItem(db.Model):
+    __tablename__ = "kiet_cart_items"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("kiet_users.id"), nullable=False, index=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("kiet_products.id"), nullable=False)
+    quantity = db.Column(db.Integer, nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+    __table_args__ = (db.UniqueConstraint("user_id", "product_id", name="uq_kiet_cart_user_product"),)
+
+
+class Voucher(db.Model):
+    __tablename__ = "kiet_vouchers"
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    discount_type = db.Column(db.String(16), nullable=False)  # percent | fixed
+    discount_value = db.Column(db.Integer, nullable=False)
+    minimum_order = db.Column(db.BigInteger, nullable=False, default=0)
+    max_discount = db.Column(db.BigInteger)
+    usage_limit = db.Column(db.Integer)
+    used_count = db.Column(db.Integer, nullable=False, default=0)
+    starts_at = db.Column(db.DateTime)
+    ends_at = db.Column(db.DateTime)
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+
+
+class Order(db.Model):
+    __tablename__ = "kiet_orders"
+    id = db.Column(db.String(40), primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("kiet_users.id"), nullable=False, index=True)
+    ordered_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
+    recipient_name = db.Column(db.String(160), nullable=False)
+    phone = db.Column(db.String(32), nullable=False)
+    address = db.Column(db.String(512), nullable=False)
+    region = db.Column(db.String(255))
+    latitude = db.Column(db.Numeric(10, 7))
+    longitude = db.Column(db.Numeric(10, 7))
+    subtotal = db.Column(db.BigInteger, nullable=False)
+    discount = db.Column(db.BigInteger, nullable=False, default=0)
+    total = db.Column(db.BigInteger, nullable=False)
+    voucher_code = db.Column(db.String(64))
+    status = db.Column(db.String(32), nullable=False, default="pending_payment", index=True)
+    payment_status = db.Column(db.String(32), nullable=False, default="unpaid")
+    payment_provider = db.Column(db.String(64), nullable=False, default="sandbox")
+    payment_reference = db.Column(db.String(191))
+    channel = db.Column(db.String(128))
+    article_id = db.Column(db.String(191))
+    device_type = db.Column(db.String(32))
+    utm_source = db.Column(db.String(191))
+    utm_campaign = db.Column(db.String(191))
+
+
+class OrderItem(db.Model):
+    __tablename__ = "kiet_order_items"
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.String(40), db.ForeignKey("kiet_orders.id"), nullable=False, index=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("kiet_products.id"), nullable=False)
+    # Set only when a real supplier batch identifier has been provided.
+    batch_id = db.Column(db.String(100))
+    product_sku = db.Column(db.String(80), nullable=False)
+    product_name = db.Column(db.String(255), nullable=False)
+    quantity = db.Column(db.Integer, nullable=False)
+    unit_price = db.Column(db.BigInteger, nullable=False)
+
+
+class CommerceEvent(db.Model):
+    __tablename__ = "kiet_events"
+    id = db.Column(db.Integer, primary_key=True)
+    event_name = db.Column(db.String(64), nullable=False, index=True)
+    happened_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("kiet_users.id"))
+    product_id = db.Column(db.Integer)
+    order_id = db.Column(db.String(40))
+    article_id = db.Column(db.String(191))
+    utm_source = db.Column(db.String(191))
+    utm_campaign = db.Column(db.String(191))
+    device_type = db.Column(db.String(32))
+    region = db.Column(db.String(255))
+    metadata_json = db.Column(db.Text)
+
+
+# -------------------------- Authentication / authorization -----------------
+def current_user():
+    user_id = session.get("user_id")
+    return db.session.get(User, user_id) if user_id else None
+
+
+def login_required(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        user = current_user()
+        if not user or not user.is_active:
+            return json_error("Vui lòng đăng nhập để tiếp tục.", 401)
+        g.current_user = user
+        return fn(*args, **kwargs)
+    return wrapped
+
+
+def roles_required(*roles):
+    def decorator(fn):
+        @wraps(fn)
+        @login_required
+        def wrapped(*args, **kwargs):
+            if g.current_user.role not in roles:
+                return json_error("Bạn không có quyền thực hiện thao tác này.", 403)
+            return fn(*args, **kwargs)
+        return wrapped
+    return decorator
+
+
+def record_event(name: str, **fields):
+    allowed = {"page_view", "product_view", "add_to_cart", "begin_checkout", "click_share", "purchase"}
+    if name not in allowed:
+        return
+    # purchase is emitted only by the trusted server after payment confirmation.
+    db.session.add(CommerceEvent(event_name=name, user_id=fields.get("user_id"),
+        product_id=fields.get("product_id"), order_id=fields.get("order_id"),
+        article_id=fields.get("article_id"), utm_source=fields.get("utm_source"),
+        utm_campaign=fields.get("utm_campaign"), device_type=fields.get("device_type"),
+        region=fields.get("region"), metadata_json=json.dumps(fields.get("metadata", {}), ensure_ascii=False)))
+
+
+# ------------------------------- Serialization -----------------------------
+def product_json(p: Product):
+    return {"id": p.id, "sku": p.sku, "name": p.name, "description": p.description,
+        "category": p.category, "price": p.price, "unit": p.unit,
+        "stock_quantity": p.stock_quantity, "in_stock": p.stock_quantity > 0,
+        "producer_name": p.producer_name, "region": p.region, "source_url": p.source_url,
+        "source_as_of": p.source_as_of.isoformat() if p.source_as_of else None,
+        "is_active": p.is_active}
+
+
+def order_json(order: Order, include_items=True):
+    result = {"id": order.id, "ordered_at": order.ordered_at.isoformat() + "Z",
+        "recipient_name": order.recipient_name, "phone": order.phone, "address": order.address,
+        "region": order.region, "latitude": float(order.latitude) if order.latitude is not None else None,
+        "longitude": float(order.longitude) if order.longitude is not None else None,
+        "subtotal": order.subtotal, "discount": order.discount, "total": order.total,
+        "voucher_code": order.voucher_code, "status": order.status,
+        "payment_status": order.payment_status, "payment_provider": order.payment_provider,
+        "payment_reference": order.payment_reference}
+    if include_items:
+        items = OrderItem.query.filter_by(order_id=order.id).all()
+        result["items"] = [{"product_id": i.product_id, "batch_id": i.batch_id,
+            "product_sku": i.product_sku, "product_name": i.product_name,
+            "quantity": i.quantity, "unit_price": i.unit_price,
+            "line_total": i.quantity * i.unit_price} for i in items]
+    return result
+
+
+def calculate_voucher(code: str | None, subtotal: int):
+    if not code:
+        return None, 0
+    voucher = Voucher.query.filter_by(code=code.strip().upper(), is_active=True).with_for_update().first()
+    now = utcnow()
+    if not voucher:
+        raise ValueError("Voucher không tồn tại hoặc đã ngừng hoạt động.")
+    if voucher.starts_at and now < voucher.starts_at:
+        raise ValueError("Voucher chưa đến thời gian áp dụng.")
+    if voucher.ends_at and now > voucher.ends_at:
+        raise ValueError("Voucher đã hết hạn.")
+    if voucher.usage_limit is not None and voucher.used_count >= voucher.usage_limit:
+        raise ValueError("Voucher đã hết lượt sử dụng.")
+    if subtotal < voucher.minimum_order:
+        raise ValueError(f"Đơn hàng tối thiểu {voucher.minimum_order} đồng để dùng voucher.")
+    if voucher.discount_type == "percent":
+        discount = subtotal * voucher.discount_value // 100
+        if voucher.max_discount is not None:
+            discount = min(discount, voucher.max_discount)
+    else:
+        discount = voucher.discount_value
+    return voucher, min(subtotal, discount)
+
+
+# ---------------------------------- Health ----------------------------------
+@app.get("/api/health")
+def health():
+    try:
+        db.session.execute(text("SELECT 1"))
+        return jsonify(status="ok", database=DB_ENGINE, module="kiet-commerce-backend",
+            data_policy="Only source-backed products and actual user transactions are stored.")
+    except Exception:
+        db.session.rollback()
+        return json_error("Không thể kết nối cơ sở dữ liệu.", 503)
+
+
+# ------------------------------- Auth endpoints ----------------------------
+@app.post("/api/auth/register")
+def register():
+    data = request.get_json(silent=True) or {}
+    email = str(data.get("email", "")).strip().lower()
+    name = str(data.get("full_name", "")).strip()
+    password = data.get("password", "")
+    if "@" not in email or len(email) > 191:
+        return json_error("Email không hợp lệ.")
+    if not name or len(name) > 160:
+        return json_error("Vui lòng nhập họ tên hợp lệ.")
+    if not isinstance(password, str) or len(password) < 8:
+        return json_error("Mật khẩu phải có ít nhất 8 ký tự.")
+    user = User(email=email, full_name=name, password_hash=generate_password_hash(password), role="customer")
+    db.session.add(user)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return json_error("Email đã được đăng ký.", 409)
+    session.clear()
+    session["user_id"] = user.id
+    return jsonify(user={"id": user.id, "email": user.email, "full_name": user.full_name, "role": user.role}), 201
+
+
+@app.post("/api/auth/login")
+def login():
+    data = request.get_json(silent=True) or {}
+    user = User.query.filter_by(email=str(data.get("email", "")).strip().lower()).first()
+    if not user or not user.is_active or not check_password_hash(user.password_hash, str(data.get("password", ""))):
+        return json_error("Email hoặc mật khẩu không chính xác.", 401)
+    session.clear()
+    session["user_id"] = user.id
+    return jsonify(user={"id": user.id, "email": user.email, "full_name": user.full_name, "role": user.role})
+
+
+@app.post("/api/auth/logout")
+def logout():
+    session.clear()
+    return jsonify(message="Đã đăng xuất.")
+
+
+@app.get("/api/auth/me")
+@login_required
+def me():
+    u = g.current_user
+    token = session.get("csrf_token") or secrets.token_urlsafe(32)
+    session["csrf_token"] = token
+    return jsonify(user={"id": u.id, "email": u.email, "full_name": u.full_name, "role": u.role}, csrf_token=token)
+
+
+# ------------------------------- Product APIs ------------------------------
+@app.get("/api/products")
+def list_products():
+    query = Product.query.filter_by(is_active=True)
+    keyword = request.args.get("q", "").strip()
+    category = request.args.get("category")
+    if keyword:
+        like = f"%{keyword}%"
+        query = query.filter(or_(Product.name.ilike(like), Product.description.ilike(like), Product.sku.ilike(like)))
+    if category:
+        query = query.filter_by(category=category)
+    rows = query.order_by(Product.name.asc()).all()
+    return jsonify(items=[product_json(p) for p in rows], count=len(rows))
+
+
+@app.get("/api/products/<int:product_id>")
+def get_product(product_id):
+    p = db.session.get(Product, product_id)
+    if not p or not p.is_active:
+        return json_error("Không tìm thấy sản phẩm.", 404)
+    return jsonify(product=product_json(p))
+
+
+@app.post("/api/products")
+@roles_required("admin", "staff")
+def create_product():
+    data = request.get_json(silent=True) or {}
+    required = ("sku", "name", "price")
+    if any(data.get(k) in (None, "") for k in required):
+        return json_error("Cần sku, name và price.")
+    try:
+        price = money(data["price"])
+        stock = int(data.get("stock_quantity", 0))
+        if stock < 0: raise ValueError
+    except (ValueError, TypeError):
+        return json_error("Giá hoặc số lượng tồn kho không hợp lệ.")
+    source_as_of = None
+    if data.get("source_as_of"):
+        try:
+            from datetime import date
+            source_as_of = date.fromisoformat(str(data["source_as_of"]))
+        except ValueError:
+            return json_error("source_as_of phải theo định dạng YYYY-MM-DD.")
+    p = Product(sku=str(data["sku"]).strip(), name=str(data["name"]).strip(),
+        description=data.get("description"), category=data.get("category"), price=price,
+        unit=data.get("unit"), stock_quantity=stock, producer_name=data.get("producer_name"),
+        region=data.get("region"), source_url=data.get("source_url"), source_as_of=source_as_of)
+    db.session.add(p)
+    try:
+        db.session.flush()
+        if stock:
+            db.session.add(InventoryMovement(product_id=p.id, change_quantity=stock,
+                reason="opening_stock", actor_user_id=g.current_user.id))
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return json_error("SKU đã tồn tại hoặc dữ liệu không hợp lệ.", 409)
+    return jsonify(product=product_json(p)), 201
+
+
+@app.patch("/api/products/<int:product_id>")
+@roles_required("admin", "staff")
+def update_product(product_id):
+    p = db.session.get(Product, product_id)
+    if not p: return json_error("Không tìm thấy sản phẩm.", 404)
+    data = request.get_json(silent=True) or {}
+    allowed = ("name", "description", "category", "unit", "producer_name", "region", "source_url", "is_active")
+    for key in allowed:
+        if key in data: setattr(p, key, data[key])
+    if "price" in data:
+        try: p.price = money(data["price"])
+        except ValueError as exc: return json_error(str(exc))
+    if "sku" in data: p.sku = str(data["sku"]).strip()
+    db.session.commit()
+    return jsonify(product=product_json(p))
+
+
+# -------------------------------- Inventory ---------------------------------
+@app.get("/api/inventory/<int:product_id>/movements")
+@roles_required("admin", "staff")
+def inventory_movements(product_id):
+    rows = InventoryMovement.query.filter_by(product_id=product_id).order_by(InventoryMovement.created_at.desc()).all()
+    return jsonify(items=[{"id": x.id, "change_quantity": x.change_quantity, "reason": x.reason,
+        "reference": x.reference, "created_at": x.created_at.isoformat() + "Z"} for x in rows])
+
+
+@app.post("/api/inventory/adjust")
+@roles_required("admin", "staff")
+def adjust_inventory():
+    data = request.get_json(silent=True) or {}
+    try:
+        product_id, change = int(data["product_id"]), int(data["change_quantity"])
+    except (KeyError, TypeError, ValueError):
+        return json_error("Cần product_id và change_quantity dạng số nguyên.")
+    reason = str(data.get("reason", "")).strip()
+    if not change or not reason:
+        return json_error("change_quantity phải khác 0 và cần lý do điều chỉnh.")
+    p = db.session.execute(db.select(Product).where(Product.id == product_id).with_for_update()).scalar_one_or_none()
+    if not p: return json_error("Không tìm thấy sản phẩm.", 404)
+    if p.stock_quantity + change < 0: return json_error("Tồn kho không thể âm.", 409)
+    p.stock_quantity += change
+    db.session.add(InventoryMovement(product_id=p.id, change_quantity=change, reason=reason,
+        reference=data.get("reference"), actor_user_id=g.current_user.id))
+    db.session.commit()
+    return jsonify(product_id=p.id, stock_quantity=p.stock_quantity)
+
+
+# --------------------------------- Cart -------------------------------------
+@app.get("/api/cart")
+@login_required
+def get_cart():
+    rows = CartItem.query.filter_by(user_id=g.current_user.id).all()
+    items, subtotal = [], 0
+    for row in rows:
+        p = db.session.get(Product, row.product_id)
+        if not p or not p.is_active: continue
+        line = p.price * row.quantity
+        subtotal += line
+        items.append({"product": product_json(p), "quantity": row.quantity, "line_total": line})
+    return jsonify(items=items, subtotal=subtotal)
+
+
+@app.post("/api/cart/items")
+@login_required
+def add_cart_item():
+    data = request.get_json(silent=True) or {}
+    try: product_id, quantity = int(data["product_id"]), int(data.get("quantity", 1))
+    except (KeyError, TypeError, ValueError): return json_error("product_id và quantity không hợp lệ.")
+    if quantity < 1: return json_error("Số lượng phải từ 1 trở lên.")
+    p = db.session.get(Product, product_id)
+    if not p or not p.is_active: return json_error("Sản phẩm không tồn tại.", 404)
+    item = CartItem.query.filter_by(user_id=g.current_user.id, product_id=product_id).first()
+    new_quantity = quantity + (item.quantity if item else 0)
+    if new_quantity > p.stock_quantity: return json_error("Số lượng vượt quá tồn kho hiện có.", 409)
+    if item: item.quantity = new_quantity
+    else: db.session.add(CartItem(user_id=g.current_user.id, product_id=product_id, quantity=quantity))
+    record_event("add_to_cart", user_id=g.current_user.id, product_id=p.id)
+    db.session.commit()
+    return get_cart(), 201
+
+
+@app.patch("/api/cart/items/<int:product_id>")
+@login_required
+def update_cart_item(product_id):
+    data = request.get_json(silent=True) or {}
+    try: quantity = int(data["quantity"])
+    except (KeyError, TypeError, ValueError): return json_error("quantity không hợp lệ.")
+    item = CartItem.query.filter_by(user_id=g.current_user.id, product_id=product_id).first()
+    if not item: return json_error("Sản phẩm không có trong giỏ.", 404)
+    if quantity <= 0:
+        db.session.delete(item)
+    else:
+        p = db.session.get(Product, product_id)
+        if not p or quantity > p.stock_quantity: return json_error("Số lượng vượt quá tồn kho.", 409)
+        item.quantity = quantity
+    db.session.commit()
+    return get_cart()
+
+
+@app.delete("/api/cart/items/<int:product_id>")
+@login_required
+def delete_cart_item(product_id):
+    item = CartItem.query.filter_by(user_id=g.current_user.id, product_id=product_id).first()
+    if item: db.session.delete(item); db.session.commit()
+    return get_cart()
+
+
+# -------------------------------- Vouchers ----------------------------------
+@app.post("/api/vouchers/validate")
+@login_required
+def validate_voucher():
+    data = request.get_json(silent=True) or {}
+    if not str(data.get("code", "")).strip():
+        return json_error("Vui lòng nhập mã voucher.")
+    try:
+        cart_rows = CartItem.query.filter_by(user_id=g.current_user.id).all()
+        subtotal = sum((db.session.get(Product, x.product_id).price * x.quantity) for x in cart_rows)
+        voucher, discount = calculate_voucher(data.get("code"), subtotal)
+    except ValueError as exc: return json_error(str(exc), 422)
+    return jsonify(code=voucher.code, subtotal=subtotal, discount=discount, total=subtotal-discount)
+
+
+@app.post("/api/vouchers")
+@roles_required("admin", "staff")
+def create_voucher():
+    data = request.get_json(silent=True) or {}
+    try:
+        code = str(data["code"]).strip().upper()
+        kind = data["discount_type"]
+        value = int(data["discount_value"])
+        minimum = money(data.get("minimum_order", 0))
+        max_discount = money(data["max_discount"]) if data.get("max_discount") is not None else None
+        limit = int(data["usage_limit"]) if data.get("usage_limit") is not None else None
+        starts_at = datetime.fromisoformat(data["starts_at"]) if data.get("starts_at") else None
+        ends_at = datetime.fromisoformat(data["ends_at"]) if data.get("ends_at") else None
+        if not code or kind not in ("percent", "fixed") or value <= 0 or (kind == "percent" and value > 100): raise ValueError
+        if limit is not None and limit < 1: raise ValueError
+        if starts_at and ends_at and starts_at >= ends_at: raise ValueError
+    except (KeyError, ValueError, TypeError): return json_error("Thông tin voucher không hợp lệ.")
+    v = Voucher(code=code, discount_type=kind, discount_value=value, minimum_order=minimum,
+        max_discount=max_discount, usage_limit=limit, starts_at=starts_at, ends_at=ends_at)
+    db.session.add(v)
+    try: db.session.commit()
+    except IntegrityError: db.session.rollback(); return json_error("Mã voucher đã tồn tại.", 409)
+    return jsonify(id=v.id, code=v.code, discount_type=v.discount_type, discount_value=v.discount_value), 201
+
+
+# --------------------------------- Orders -----------------------------------
+@app.post("/api/orders")
+@login_required
+def create_order():
+    data = request.get_json(silent=True) or {}
+    required = ("recipient_name", "phone", "address")
+    if any(not str(data.get(k, "")).strip() for k in required): return json_error("Cần recipient_name, phone và address.")
+    rows = CartItem.query.filter_by(user_id=g.current_user.id).all()
+    if not rows: return json_error("Giỏ hàng đang trống.", 409)
+    try:
+        subtotal = 0
+        locked_products = []
+        for row in rows:
+            p = db.session.execute(db.select(Product).where(Product.id == row.product_id).with_for_update()).scalar_one_or_none()
+            if not p or not p.is_active: raise ValueError("Một sản phẩm trong giỏ không còn kinh doanh.")
+            if p.stock_quantity < row.quantity: raise ValueError(f"Sản phẩm {p.name} không đủ tồn kho.")
+            subtotal += p.price * row.quantity
+            locked_products.append((p, row.quantity))
+        voucher, discount = calculate_voucher(data.get("voucher_code"), subtotal) if data.get("voucher_code") else (None, 0)
+        order_id = "FT-" + secrets.token_hex(6).upper()
+        order = Order(id=order_id, user_id=g.current_user.id, recipient_name=str(data["recipient_name"]).strip(),
+            phone=str(data["phone"]).strip(), address=str(data["address"]).strip(), region=data.get("region"),
+            latitude=data.get("latitude"), longitude=data.get("longitude"), subtotal=subtotal,
+            discount=discount, total=subtotal-discount, voucher_code=voucher.code if voucher else None,
+            status="pending_payment", payment_status="unpaid", channel=data.get("channel"),
+            article_id=data.get("article_id"), device_type=data.get("device_type"),
+            utm_source=data.get("utm_source"), utm_campaign=data.get("utm_campaign"))
+        db.session.add(order)
+        db.session.flush()
+        for p, qty in locked_products:
+            p.stock_quantity -= qty
+            db.session.add(InventoryMovement(product_id=p.id, change_quantity=-qty,
+                reason="order_reserved", reference=order_id, actor_user_id=g.current_user.id))
+            db.session.add(OrderItem(order_id=order_id, product_id=p.id, product_sku=p.sku,
+                product_name=p.name, quantity=qty, unit_price=p.price))
+        if voucher: voucher.used_count += 1
+        db.session.query(CartItem).filter_by(user_id=g.current_user.id).delete()
+        record_event("begin_checkout", user_id=g.current_user.id, order_id=order_id,
+            region=order.region, device_type=order.device_type, utm_source=order.utm_source,
+            utm_campaign=order.utm_campaign, article_id=order.article_id)
+        db.session.commit()
+        return jsonify(order=order_json(order), payment={"mode": os.getenv("PAYMENT_MODE", "sandbox"),
+            "status": "not_started", "message": "Tạo đơn thành công; khởi tạo thanh toán Sandbox ở bước tiếp theo."}), 201
+    except ValueError as exc:
+        db.session.rollback()
+        return json_error(str(exc), 409)
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Order creation failed")
+        return json_error("Không thể tạo đơn hàng lúc này.", 500)
+
+
+@app.get("/api/orders")
+@login_required
+def list_orders():
+    query = Order.query.order_by(Order.ordered_at.desc())
+    if g.current_user.role not in ("admin", "staff"):
+        query = query.filter_by(user_id=g.current_user.id)
+    return jsonify(items=[order_json(o, include_items=False) for o in query.limit(100).all()])
+
+
+@app.get("/api/orders/<order_id>")
+@login_required
+def get_order(order_id):
+    order = db.session.get(Order, order_id)
+    if not order: return json_error("Không tìm thấy đơn hàng.", 404)
+    if order.user_id != g.current_user.id and g.current_user.role not in ("admin", "staff"):
+        return json_error("Bạn không có quyền xem đơn hàng này.", 403)
+    return jsonify(order=order_json(order))
+
+
+@app.patch("/api/orders/<order_id>/status")
+@roles_required("admin", "staff")
+def update_order_status(order_id):
+    data = request.get_json(silent=True) or {}
+    allowed = {"processing", "shipping", "completed", "cancelled"}
+    if data.get("status") not in allowed: return json_error("Trạng thái đơn hàng không hợp lệ.")
+    order = db.session.execute(db.select(Order).where(Order.id == order_id).with_for_update()).scalar_one_or_none()
+    if not order: return json_error("Không tìm thấy đơn hàng.", 404)
+    if order.status == "completed" or order.status == "cancelled": return json_error("Đơn đã ở trạng thái kết thúc.", 409)
+    if data["status"] == "completed" and order.payment_status != "paid": return json_error("Chỉ hoàn tất đơn đã thanh toán.", 409)
+    if data["status"] == "cancelled":
+        if order.voucher_code:
+            used_voucher = Voucher.query.filter_by(code=order.voucher_code).first()
+            if used_voucher and used_voucher.used_count > 0:
+                used_voucher.used_count -= 1
+        for item in OrderItem.query.filter_by(order_id=order.id).all():
+            p = db.session.get(Product, item.product_id)
+            p.stock_quantity += item.quantity
+            db.session.add(InventoryMovement(product_id=p.id, change_quantity=item.quantity,
+                reason="order_cancelled_restore", reference=order.id, actor_user_id=g.current_user.id))
+    order.status = data["status"]
+    db.session.commit()
+    return jsonify(order=order_json(order))
+
+
+# ---------------------------- Sandbox payment ------------------------------
+@app.post("/api/payments/sandbox/session")
+@login_required
+def create_sandbox_payment():
+    if os.getenv("PAYMENT_MODE", "sandbox").lower() != "sandbox":
+        return json_error("Module hiện chỉ cho phép chế độ Sandbox.", 409)
+    data = request.get_json(silent=True) or {}
+    order = db.session.get(Order, str(data.get("order_id", "")))
+    if not order: return json_error("Không tìm thấy đơn hàng.", 404)
+    if order.user_id != g.current_user.id and g.current_user.role not in ("admin", "staff"):
+        return json_error("Bạn không có quyền thanh toán đơn này.", 403)
+    if order.payment_status == "paid": return json_error("Đơn hàng đã được thanh toán.", 409)
+    # Internal sandbox reference. No real payment request is sent to a provider.
+    reference = "SBX-" + secrets.token_hex(8).upper()
+    order.payment_reference = reference
+    order.payment_provider = "sandbox-local"
+    db.session.commit()
+    return jsonify(mode="sandbox", provider="sandbox-local", reference=reference,
+        amount=order.total, currency="VND", callback_path="/api/payments/sandbox/confirm",
+        note="Đây là phiên mô phỏng nội bộ, không thu tiền thật và chưa kết nối cổng thanh toán bên ngoài.")
+
+
+@app.post("/api/payments/sandbox/confirm")
+@login_required
+def confirm_sandbox_payment():
+    data = request.get_json(silent=True) or {}
+    reference = str(data.get("reference", ""))
+    outcome = data.get("outcome", "success")
+    if outcome not in ("success", "failed"): return json_error("outcome chỉ nhận success hoặc failed.")
+    order = Order.query.filter_by(payment_reference=reference).first()
+    if not order: return json_error("Không tìm thấy phiên Sandbox.", 404)
+    if order.user_id != g.current_user.id and g.current_user.role not in ("admin", "staff"):
+        return json_error("Bạn không có quyền xác nhận phiên này.", 403)
+    if order.payment_status == "paid": return json_error("Giao dịch đã được xác nhận.", 409)
+    if outcome == "success":
+        order.payment_status = "paid"
+        order.status = "processing"
+        record_event("purchase", user_id=order.user_id, order_id=order.id, region=order.region,
+            device_type=order.device_type, utm_source=order.utm_source, utm_campaign=order.utm_campaign,
+            article_id=order.article_id)
+    else:
+        order.payment_status = "failed"
+        order.status = "payment_failed"
+    db.session.commit()
+    return jsonify(order=order_json(order), sandbox=True,
+        note="Trạng thái chỉ có giá trị trong môi trường mô phỏng nội bộ.")
+
+
+# ------------------------------- Google Maps -------------------------------
+@app.get("/api/integrations/google-maps/config")
+def maps_config():
+    return jsonify(enabled=bool(os.getenv("GOOGLE_MAPS_BROWSER_KEY")),
+        browser_api_key=os.getenv("GOOGLE_MAPS_BROWSER_KEY") or None,
+        note="Browser key phải giới hạn HTTP referrer và API được phép; không dùng server key ở frontend.")
+
+
+@app.post("/api/integrations/google-maps/geocode")
+@login_required
+def maps_geocode():
+    key = os.getenv("GOOGLE_MAPS_SERVER_KEY")
+    if not key: return json_error("Chưa cấu hình GOOGLE_MAPS_SERVER_KEY.", 503)
+    data = request.get_json(silent=True) or {}
+    address = str(data.get("address", "")).strip()
+    if not address: return json_error("Vui lòng nhập địa chỉ.")
+    params = urllib.parse.urlencode({"address": address, "key": key})
+    url = "https://maps.googleapis.com/maps/api/geocode/json?" + params
+    try:
+        with urllib.request.urlopen(url, timeout=8) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        if payload.get("status") != "OK" or not payload.get("results"):
+            return json_error("Google Maps không tìm thấy địa chỉ hoặc API chưa được cấp quyền.", 422)
+        result = payload["results"][0]
+        loc = result["geometry"]["location"]
+        return jsonify(formatted_address=result.get("formatted_address"), latitude=loc["lat"], longitude=loc["lng"])
+    except Exception:
+        app.logger.exception("Google Maps geocoding failed")
+        return json_error("Không thể kết nối Google Maps lúc này.", 502)
+
+
+# ------------------------------ Khoa integration ---------------------------
+@app.get("/api/integrations/khoa/contract")
+def khoa_contract():
+    """Describe the read-only views and verified server-side event contract."""
+    return jsonify(views=["kiet_dashboard_products_v", "kiet_dashboard_orders_v",
+        "kiet_dashboard_order_items_v", "kiet_dashboard_events_v"],
+        event_names=["page_view", "product_view", "add_to_cart", "begin_checkout", "click_share", "purchase"],
+        purchase_policy="Only emitted server-side after successful sandbox confirmation or trusted payment confirmation.",
+        batch_id_policy="NULL until a real supplier batch ID is linked; never generate a batch ID here.")
+
+
+@app.post("/api/events")
+def capture_event():
+    data = request.get_json(silent=True) or {}
+    allowed = {"page_view", "product_view", "add_to_cart", "click_share"}
+    name = data.get("event_name")
+    if name not in allowed:
+        return json_error("Event từ trình duyệt không hợp lệ; purchase và begin_checkout chỉ do backend ghi nhận.")
+    device = data.get("device_type")
+    if device not in (None, "mobile", "desktop", "tablet"):
+        return json_error("device_type không hợp lệ.")
+    user = current_user()
+    record_event(name, user_id=user.id if user else None, product_id=data.get("product_id"),
+        article_id=data.get("article_id"), utm_source=data.get("utm_source"),
+        utm_campaign=data.get("utm_campaign"), device_type=device, region=data.get("region"))
+    db.session.commit()
+    return jsonify(message="Event đã được ghi nhận.", trusted=False), 201
+
+
+# -------------------------------- Security ----------------------------------
+@app.before_request
+def protect_state_changes():
+    if request.method in {"POST", "PATCH", "PUT", "DELETE"} and session.get("user_id"):
+        # Login/register establish the session; all later authenticated writes
+        # require the token returned by GET /api/auth/me.
+        if request.path not in {"/api/auth/login", "/api/auth/register"}:
+            expected = session.get("csrf_token")
+            supplied = request.headers.get("X-CSRF-Token", "")
+            if not expected or not hmac.compare_digest(expected, supplied):
+                return json_error("CSRF token không hợp lệ hoặc đã hết phiên.", 403)
+
+
+@app.after_request
+def security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Cache-Control", "no-store" if request.path.startswith("/api/auth") else "no-cache")
+    response.headers.setdefault("Permissions-Policy", "geolocation=(self), camera=(), microphone=()")
+    return response
+
+
+@app.errorhandler(404)
+def not_found(_error): return jsonify(error="Không tìm thấy tài nguyên."), 404
+
+
+@app.errorhandler(405)
+def method_not_allowed(_error): return jsonify(error="Phương thức HTTP không được hỗ trợ."), 405
+
+
+@app.errorhandler(500)
+def internal_error(_error):
+    db.session.rollback()
+    return jsonify(error="Đã xảy ra lỗi máy chủ."), 500
+
+
+@app.cli.command("create-admin")
+def create_admin_command():
+    """Create the first administrator interactively; never seeds demo credentials."""
+    import getpass
+    email = input("Admin email: ").strip().lower()
+    full_name = input("Admin full name: ").strip()
+    password = getpass.getpass("Admin password (minimum 8 chars): ")
+    if not email or "@" not in email or not full_name or len(password) < 8:
+        raise SystemExit("Thông tin admin không hợp lệ.")
+    if User.query.filter_by(email=email).first():
+        raise SystemExit("Email đã tồn tại.")
+    db.session.add(User(email=email, full_name=full_name,
+        password_hash=generate_password_hash(password), role="admin"))
+    db.session.commit()
+    print("Đã tạo tài khoản admin.")
+
+
+# --------------------------------- Startup ----------------------------------
+with app.app_context():
+    db.create_all()
+    # Create integration views only when absent; views are read-only for consumers.
+    dialect = db.engine.dialect.name
+    view_sql = [
+        "CREATE VIEW kiet_dashboard_products_v AS SELECT id AS product_id, sku, name AS product_name, category, price, unit, producer_name, region, source_url, source_as_of, is_active FROM kiet_products",
+        "CREATE VIEW kiet_dashboard_orders_v AS SELECT id AS order_id, ordered_at, region, total, status, payment_status, channel, article_id, device_type, utm_source, utm_campaign, latitude, longitude FROM kiet_orders",
+        "CREATE VIEW kiet_dashboard_order_items_v AS SELECT order_id, product_id, batch_id, quantity, unit_price FROM kiet_order_items",
+        "CREATE VIEW kiet_dashboard_events_v AS SELECT id, event_name, happened_at, product_id, order_id, article_id, utm_source, utm_campaign, device_type, region FROM kiet_events",
+    ]
+    inspector = inspect(db.engine)
+    existing_views = set(inspector.get_view_names())
+    for statement in view_sql:
+        view_name = statement.split(" ")[2]
+        if view_name not in existing_views:
+            try:
+                db.session.execute(text(statement))
+                db.session.commit()
+            except Exception:
+                db.session.rollback()
+                app.logger.exception("Could not create integration view %s", view_name)
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=int(os.getenv("PORT", "5001")), debug=os.getenv("FLASK_DEBUG") == "1")
