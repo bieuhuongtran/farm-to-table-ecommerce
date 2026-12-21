@@ -39,7 +39,7 @@ Each home viewport test captured a real Chrome screenshot and checked the render
 | Home 768x1024 | Responsive layout, no horizontal overflow, live catalog state | Rendered; local hero image loaded; no horizontal overflow | PASS |
 | Home 1366x768 | Responsive layout, no horizontal overflow, live catalog state | Rendered; local hero image loaded; no horizontal overflow | PASS |
 | Home 1920x1080 | Responsive layout, no horizontal overflow, live catalog state | Rendered; local hero image loaded; no horizontal overflow | PASS |
-| Canonical, robots and sitemap | Local canonical and sitemap route entries are served | Canonical points to localhost; `robots.txt` and `sitemap.xml` return HTTP 200 | PASS |
+| Canonical, robots and sitemap | Local canonical and sitemap routes use appropriate response types | Canonical points to localhost; `robots.txt` HTTP 200 `text/plain`; `sitemap.xml` HTTP 200 `application/xml` | PASS |
 | Local image headers | WebP asset is served with correct content type and cache policy | HTTP 200, `image/webp`, `public, max-age=3600` | PASS |
 | Mobile navigation | Menu button opens navigation | Navigation became visible | PASS |
 | Catalog search | Search updates route query and shows API result | `?q=rau+xanh`; empty state matches live Kiet response | PASS |

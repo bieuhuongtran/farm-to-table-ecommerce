@@ -168,10 +168,12 @@ try {
   await testCase("SEO canonical and sitemap", "canonical resolves to local origin and sitemap/robots include the configured host", async () => {
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false, screenWidth: 1366, screenHeight: 768 });
     await cdp.navigate(`${baseUrl}/`);
-    const result = await cdp.evaluate(`(async () => { const [robotsResponse, sitemapResponse] = await Promise.all([fetch('/robots.txt'), fetch('/sitemap.xml')]); return {canonical: document.querySelector('link[rel="canonical"]')?.href || '', robotsStatus: robotsResponse.status, robots: await robotsResponse.text(), sitemapStatus: sitemapResponse.status, sitemap: await sitemapResponse.text()}; })()`);
+    const result = await cdp.evaluate(`(async () => { const [robotsResponse, sitemapResponse] = await Promise.all([fetch('/robots.txt'), fetch('/sitemap.xml')]); return {canonical: document.querySelector('link[rel="canonical"]')?.href || '', robotsStatus: robotsResponse.status, robotsType: robotsResponse.headers.get('content-type'), robots: await robotsResponse.text(), sitemapStatus: sitemapResponse.status, sitemapType: sitemapResponse.headers.get('content-type'), sitemap: await sitemapResponse.text()}; })()`);
     assert.equal(result.canonical, `${baseUrl}/`);
     assert.equal(result.robotsStatus, 200);
     assert.equal(result.sitemapStatus, 200);
+    assert.match(result.robotsType, /^text\/plain/);
+    assert.match(result.sitemapType, /^application\/xml/);
     assert.ok(result.robots.includes(`${baseUrl}/sitemap.xml`));
     assert.ok(result.sitemap.includes(`${baseUrl}/blog/chon-nong-san-theo-mua`));
     return { canonical: result.canonical, robotsStatus: result.robotsStatus, sitemapStatus: result.sitemapStatus };

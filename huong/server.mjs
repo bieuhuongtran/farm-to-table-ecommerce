@@ -10,7 +10,7 @@ try { if ((await stat(builtRoot)).isDirectory()) staticRoot = builtRoot; } catch
 const port = Number(process.env.FRONTEND_PORT || 4173);
 const kietOrigin = (process.env.KIET_API_ORIGIN || "http://127.0.0.1:5001").replace(/\/$/, "");
 const khoaOrigin = (process.env.KHOA_API_ORIGIN || "http://127.0.0.1:5000").replace(/\/$/, "");
-const contentTypes = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
+const contentTypes = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json; charset=utf-8", ".xml": "application/xml; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
 
 async function collectBody(request) {
   const chunks = [];
