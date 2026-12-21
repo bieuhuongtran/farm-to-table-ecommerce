@@ -68,3 +68,24 @@ Frontend chỉ hiển thị batch khớp `id` chính xác trong `/api/batches`. 
 ## Trạng thái xác minh
 
 Contract được đối chiếu từ route decorators, serializer, request handling và schema hiện có trong repository. Frontend build/unit tests xác minh độc lập không thay thế smoke test với MySQL dùng chung, API key, payment provider, dữ liệu sản phẩm thương mại hay batch của nhà cung cấp; các tài nguyên đó chưa được cấu hình ở workspace.
+
+## Kiểm chứng live trong workspace (2026-12-21)
+
+Đã chạy hai Flask module trên localhost qua frontend proxy: Kiet `127.0.0.1:5001`, Khoa `127.0.0.1:5000`; cả hai dùng SQLite cục bộ trong thư mục bị Git ignore `huong/.tools/`. Đây là kiểm thử tích hợp thật với mã hiện có, không phải staging production.
+
+| Kiểm tra | Kết quả thực tế |
+|---|---|
+| Kiet `GET /api/health` | HTTP 200, `status=ok`, SQLite |
+| Kiet `GET /api/integrations/khoa/contract` | HTTP 200; backend trả event contract và purchase policy |
+| Kiet `GET /api/products` | HTTP 200, 0 sản phẩm commerce |
+| Kiet `GET /api/auth/me` và `GET /api/cart` không có session | Cả hai HTTP 401 |
+| Kiet đăng ký/đăng nhập, lấy session và CSRF, đăng xuất | HTTP 201 đăng ký; HTTP 200 session/login/logout; session sau logout HTTP 401 |
+| Kiet ghi cart thiếu CSRF / có CSRF | Thiếu token HTTP 403; token hợp lệ đi tới product validation, product ID thử không tồn tại trả HTTP 404 và không thêm cart |
+| Kiet browser `purchase` event | HTTP 400; browser không được phép ghi purchase |
+| Khoa `GET /api/health` | HTTP 200, 5 sản phẩm nguồn, 0 batch, 0 event |
+| Khoa `GET /api/products` / `GET /api/batches` | HTTP 200, lần lượt 5 sản phẩm public source và 0 batch |
+| Khoa QR với mã batch không tồn tại | HTTP 404; không tạo QR hoặc batch |
+
+Tài khoản chỉ dùng để thử session đã được xóa khỏi SQLite sau kiểm thử. Không tạo product, voucher, cart item, order, payment, QR, chứng nhận hay nhật ký canh tác giả. Vì Kiet có 0 product và Khoa có 0 batch, checkout/payment thành công và trace detail với batch thật vẫn chưa thể kiểm thử end to end.
+
+Minh chứng chi tiết nằm ở [`../huong/evidence/api-smoke.json`](../huong/evidence/api-smoke.json), cùng [`../huong/docs/API_INTEGRATION_STATUS.md`](../huong/docs/API_INTEGRATION_STATUS.md). Danh sách test case giao diện và kết quả nằm ở [`../huong/docs/TEST_REPORT.md`](../huong/docs/TEST_REPORT.md).

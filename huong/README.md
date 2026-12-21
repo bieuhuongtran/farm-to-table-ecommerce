@@ -25,7 +25,7 @@ npm test
 npm run build
 ```
 
-`npm test` dùng Node test runner, kiểm tra quy tắc event phía trình duyệt, UTM, lọc danh mục và các helper hiển thị. Dự án không dùng framework build hoặc browser automation. Responsive được cấu hình bằng breakpoint desktop/tablet/mobile trong `src/styles.css`; cần kiểm tra thị giác trên trình duyệt thật khi nghiệm thu.
+`npm test` dùng Node test runner, kiểm tra quy tắc event phía trình duyệt, UTM, lọc danh mục và các helper hiển thị. Frontend dùng Node built-ins và có browser smoke runner điều khiển Chrome DevTools Protocol. Responsive được cấu hình bằng breakpoint desktop/tablet/mobile trong `src/styles.css`; đã kiểm thử trên Chrome tại năm viewport; xem `docs/TEST_REPORT.md`.
 
 ## Màn hình
 
@@ -51,3 +51,11 @@ npm run build
 ## Nội dung SEO
 
 Ba bài trong `src/content.mjs` hướng dẫn chọn theo mùa, đọc QR truy xuất và bảo quản rau củ. Nội dung không quảng bá một sản phẩm/nhà cung cấp cụ thể hoặc tuyên bố chứng nhận. Ảnh trong bài là stock minh họa.
+
+## Kiểm thử trình duyệt và môi trường
+
+- Dự án không có npm dependency hoặc package-lock; Node.js portable được dùng khi `node`/`npm` chưa có trong system PATH. Bản kiểm thử ở workspace dùng Node.js 26.15.1 và npm 11.21.3 trong `huong/.tools/` (thư mục bị ignore, không commit).
+- Chạy `npm test` cho test logic và `npm run test:browser` để kiểm tra Chrome headless. Có thể đổi Chrome bằng biến `CHROME_PATH`.
+- Browser smoke thực tế đã chạy trên 375x812, 390x844, 768x1024, 1366x768 và 1920x1080. Ảnh chụp và kết quả hiện có ở `evidence/screenshots/`; báo cáo chi tiết ở `docs/TEST_REPORT.md`.
+- API session/CSRF và trạng thái dữ liệu được ghi tại `docs/API_INTEGRATION_STATUS.md`. Kiet local có 0 sản phẩm commerce; Khoa có 5 sản phẩm nguồn public và 0 batch, nên không thể hoàn tất một đơn hàng end-to-end với dữ liệu hiện có.
+- Lighthouse JSON/HTML được lưu trong `evidence/lighthouse/`. Trước khi deploy, build với `PUBLIC_SITE_URL=https://<domain>` để canonical và sitemap trỏ tới origin công khai HTTPS.
