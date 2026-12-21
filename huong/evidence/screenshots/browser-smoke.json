@@ -1,0 +1,207 @@
+{
+  "generatedAt": "2026-12-21T09:44:19.161Z",
+  "baseUrl": "http://127.0.0.1:4173",
+  "chromePath": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "results": [
+    {
+      "name": "responsive home 375x812",
+      "expected": "renders without horizontal overflow and shows API empty state; screenshot home-375x812.png",
+      "actual": {
+        "inner": 375,
+        "document": 375,
+        "title": "Nông sản theo mùa — Mùa Lành",
+        "h1": "Từ mùa đất\nlành đến bàn ăn.",
+        "state": "Chưa có sản phẩm phù hợp\n\nDanh mục hiện chưa có bản ghi từ API, hoặc không có kết quả khớp bộ lọc.",
+        "heroImageLoaded": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "responsive home 390x844",
+      "expected": "renders without horizontal overflow and shows API empty state; screenshot home-390x844.png",
+      "actual": {
+        "inner": 390,
+        "document": 390,
+        "title": "Nông sản theo mùa — Mùa Lành",
+        "h1": "Từ mùa đất\nlành đến bàn ăn.",
+        "state": "Chưa có sản phẩm phù hợp\n\nDanh mục hiện chưa có bản ghi từ API, hoặc không có kết quả khớp bộ lọc.",
+        "heroImageLoaded": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "responsive home 768x1024",
+      "expected": "renders without horizontal overflow and shows API empty state; screenshot home-768x1024.png",
+      "actual": {
+        "inner": 768,
+        "document": 753,
+        "title": "Nông sản theo mùa — Mùa Lành",
+        "h1": "Từ mùa đất\nlành đến bàn ăn.",
+        "state": "Chưa có sản phẩm phù hợp\n\nDanh mục hiện chưa có bản ghi từ API, hoặc không có kết quả khớp bộ lọc.",
+        "heroImageLoaded": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "responsive home 1366x768",
+      "expected": "renders without horizontal overflow and shows API empty state; screenshot home-1366x768.png",
+      "actual": {
+        "inner": 1366,
+        "document": 1351,
+        "title": "Nông sản theo mùa — Mùa Lành",
+        "h1": "Từ mùa đất\nlành đến bàn ăn.",
+        "state": "Chưa có sản phẩm phù hợp\n\nDanh mục hiện chưa có bản ghi từ API, hoặc không có kết quả khớp bộ lọc.",
+        "heroImageLoaded": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "responsive home 1920x1080",
+      "expected": "renders without horizontal overflow and shows API empty state; screenshot home-1920x1080.png",
+      "actual": {
+        "inner": 1920,
+        "document": 1905,
+        "title": "Nông sản theo mùa — Mùa Lành",
+        "h1": "Từ mùa đất\nlành đến bàn ăn.",
+        "state": "Chưa có sản phẩm phù hợp\n\nDanh mục hiện chưa có bản ghi từ API, hoặc không có kết quả khớp bộ lọc.",
+        "heroImageLoaded": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "SEO canonical and sitemap",
+      "expected": "canonical resolves to local origin and sitemap/robots include the configured host",
+      "actual": {
+        "canonical": "http://127.0.0.1:4173/",
+        "robotsStatus": 200,
+        "sitemapStatus": 200
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "local image content type and cache",
+      "expected": "local WebP is served with image/webp and a static cache lifetime",
+      "actual": {
+        "status": 200,
+        "type": "image/webp",
+        "cache": "public, max-age=3600"
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "mobile menu opens",
+      "expected": "mobile navigation becomes visible after menu button click",
+      "actual": "visible",
+      "status": "PASS"
+    },
+    {
+      "name": "catalog search form",
+      "expected": "submits query through SPA URL and retains empty API result",
+      "actual": {
+        "search": "?q=rau+xanh",
+        "empty": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "guest cart state",
+      "expected": "requires sign-in because commerce API stores carts per account",
+      "actual": "sign-in prompt displayed",
+      "status": "PASS"
+    },
+    {
+      "name": "guest checkout guard",
+      "expected": "does not create an order without authenticated cart",
+      "actual": "checkout guarded by auth",
+      "status": "PASS"
+    },
+    {
+      "name": "login form",
+      "expected": "email/password fields and browser required validation are present",
+      "actual": {
+        "form": true,
+        "email": true,
+        "password": true,
+        "valid": false
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "registration form",
+      "expected": "required name/email/password and minimum length are present",
+      "actual": {
+        "form": true,
+        "inputs": 3,
+        "minlength": 8
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "SEO blog listing",
+      "expected": "renders three editorial articles",
+      "actual": "3 articles",
+      "status": "PASS"
+    },
+    {
+      "name": "image labels and lazy loading",
+      "expected": "local responsive WebP images have alt text, lazy loading and decode",
+      "actual": [
+        {
+          "alt": "Rau củ theo mùa trong giỏ, ảnh minh họa",
+          "loading": "lazy",
+          "path": "/assets/images/seasonal-produce.webp",
+          "naturalWidth": 380
+        },
+        {
+          "alt": "Rau củ và điện thoại với màn hình trống, ảnh minh họa",
+          "loading": "lazy",
+          "path": "/assets/images/trace-guide.webp",
+          "naturalWidth": 380
+        },
+        {
+          "alt": "Rau củ và rau thơm được bảo quản trong ngăn mát, ảnh minh họa",
+          "loading": "lazy",
+          "path": "/assets/images/vegetable-storage.webp",
+          "naturalWidth": 380
+        }
+      ],
+      "status": "PASS"
+    },
+    {
+      "name": "SEO blog article",
+      "expected": "renders article body, metadata and share control",
+      "actual": {
+        "heading": "Chọn nông sản theo mùa: bắt đầu từ những câu hỏi đúng",
+        "paragraphs": 5,
+        "share": true,
+        "description": "Một cách đơn giản để chọn nông sản theo mùa: xem thông tin sản phẩm, hỏi về nguồn cung và đối chiếu dữ liệu trước khi mua.",
+        "canonical": "http://127.0.0.1:4173/blog/chon-nong-san-theo-mua"
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "promotion landing",
+      "expected": "does not show unconfigured sale prices or a fake countdown",
+      "actual": "empty campaign state displayed",
+      "status": "PASS"
+    },
+    {
+      "name": "QR trace unknown batch",
+      "expected": "shows empty/unverified state for an ID absent from Khoa API",
+      "actual": "frontend empty state; QR endpoint HTTP 404",
+      "status": "PASS"
+    },
+    {
+      "name": "catalog loading state",
+      "expected": "boot loading UI remains visible while the API response is held",
+      "actual": "boot loading state visible",
+      "status": "PASS"
+    },
+    {
+      "name": "catalog API error state",
+      "expected": "shows retryable error state when browser network blocks product API",
+      "actual": "retryable error state visible after request was intentionally blocked",
+      "status": "PASS"
+    }
+  ]
+}
