@@ -65,7 +65,10 @@ async function serveStatic(request, response) {
     const details = await stat(filePath);
     if (details.isDirectory()) filePath = path.join(filePath, "index.html");
     const data = await readFile(filePath);
-    response.writeHead(200, { "content-type": contentTypes[path.extname(filePath).toLowerCase()] || "application/octet-stream", "x-content-type-options": "nosniff" });
+    const extension = path.extname(filePath).toLowerCase();
+    const headers = { "content-type": contentTypes[extension] || "application/octet-stream", "x-content-type-options": "nosniff" };
+    if (extension !== ".html") headers["cache-control"] = "public, max-age=3600";
+    response.writeHead(200, headers);
     response.end(request.method === "HEAD" ? undefined : data);
     return;
   } catch { /* Pretty application routes use the SPA entry point. */ }
