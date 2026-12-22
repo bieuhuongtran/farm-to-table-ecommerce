@@ -24,3 +24,11 @@ Tại `/san-pham`, mở **Thử mua mận sấy gừng**. Giá [Tripmart](https:
 API GET `/api/payments/sandbox/preview?quantity=1&region=urban` không ghi đơn hay doanh thu. Chọn `outer` để thử ngoại thành, thêm `&outcome=failed` hoặc `&outcome=success` để xem kết quả.
 
 Chạy `python kiet/check_checkout_mysql.py` với DB_PORT, DB_USER và DB_PASSWORD của MySQL cục bộ có quyền tạo và xóa database thử. Script chỉ kết nối 127.0.0.1, tạo schema riêng rồi xóa sau kiểm thử. Dữ liệu biên kiểm thử không được nhập vào Filess. Trước khi mở bán cần xác nhận SKU, tồn kho, giá, biểu phí và hồ sơ lô với nhà cung cấp. Sandbox nội bộ không xác minh giao dịch ngân hàng.
+
+## VietQR và đối soát payOS
+
+Mặc định `PAYMENT_MODE=sandbox`. Tạo kênh nhận tiền, xác minh chủ tài khoản tại [payOS](https://my.payos.vn/) và lưu `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` trong Render Environment. Không nhập khóa vào Git hoặc chat. Trước khi mở bán, kiểm tra dữ liệu SKU, biểu phí và tài khoản thụ hưởng. Chỉ đặt `PAYMENT_MODE=payos` khi đã chuẩn bị đủ. Triển khai sẽ tạo bảng `kiet_bank_payments` trên MySQL.
+
+Đăng ký webhook `https://mua-lanh-khoa.onrender.com/api/payments/payos/webhook` tại payOS sau khi bật chế độ thật. Kiểm tra xác thực webhook và thực hiện một đơn thật được chủ tài khoản duyệt. Đối chiếu số tiền và mã giao dịch trên sao kê. Nếu Render ngủ hoặc thông báo bị chậm, mở đơn và chọn **Kiểm tra giao dịch**. Chỉ một giao dịch khớp đủ số tiền được tự động ghi nhận. Giao dịch thiếu, thừa, chia nhỏ hoặc hủy sau khi tạo liên kết cần kiểm tra thủ công. Không tự chuyển lại khi chưa xác minh. Chuyển về Sandbox sẽ ngừng xử lý webhook, cần rà soát các liên kết đang chờ trước khi chuyển.
+
+`python kiet/check_checkout_mysql.py` dùng SDK payOS thật để kiểm tra chữ ký nội bộ và mô phỏng phản hồi tạo liên kết, truy vấn giao dịch. Không gọi ngân hàng. Xem [SDK Python](https://payos.vn/docs/sdks/back-end/python/) và [API](https://payos.vn/docs/api/).

@@ -5,6 +5,8 @@ It never writes to Khoa's khoa_* tables.
 """
 from __future__ import annotations
 
+import base64
+from functools import lru_cache
 import hashlib
 import hmac
 import json
@@ -63,6 +65,26 @@ else:
     raise RuntimeError("DB_ENGINE chỉ hỗ trợ sqlite hoặc mysql.")
 
 db = SQLAlchemy(app)
+PAYMENT_MODE = os.getenv("PAYMENT_MODE", "sandbox").lower()
+if PAYMENT_MODE not in {"sandbox", "payos"}:
+    raise RuntimeError("Invalid PAYMENT_MODE")
+if PAYMENT_MODE == "payos" and (
+    not all(os.getenv("PAYOS_" + key) for key in ("CLIENT_ID", "API_KEY", "CHECKSUM_KEY"))
+    or not os.getenv("PUBLIC_BASE_URL", "").startswith("https://")
+    or len(app.config["SECRET_KEY"]) < 32 or DB_ENGINE != "mysql"
+):
+    raise RuntimeError("Missing payOS credentials, MySQL, session key or HTTPS origin")
+
+
+class BankPayment(db.Model):
+    __tablename__ = "kiet_bank_payments"
+    order_id = db.Column(db.String(64), primary_key=True)
+    link_id = db.Column(db.String(128), unique=True, nullable=False)
+    qr = db.Column(db.Text, nullable=False)
+    checkout_url = db.Column(db.String(1024), nullable=False)
+    bank_reference = db.Column(db.String(191), unique=True)
+    verified_at = db.Column(db.DateTime)
+
 
 
 def utcnow() -> datetime:
@@ -478,7 +500,7 @@ def list_products():
     if category:
         query = query.filter_by(category=category)
     rows = query.order_by(Product.name.asc()).all()
-    return jsonify(items=[product_json(p) for p in rows], count=len(rows))
+    return jsonify(items=[product_json(p) for p in rows], count=len(rows), payment_mode=PAYMENT_MODE)
 
 
 @app.get("/api/products/<int:product_id>")
@@ -703,7 +725,7 @@ def create_order():
             phone=str(data["phone"]).strip(), address=str(data["address"]).strip(), region=data.get("region"),
             latitude=data.get("latitude"), longitude=data.get("longitude"), subtotal=subtotal,
             discount=discount, shipping_fee=fee, total=subtotal-discount+fee, voucher_code=voucher.code if voucher else None,
-            status="pending_payment", payment_status="unpaid", channel=data.get("channel"),
+            status="pending_payment", payment_status="unpaid", payment_provider=PAYMENT_MODE, channel=data.get("channel"),
             article_id=data.get("article_id"), device_type=data.get("device_type"),
             utm_source=data.get("utm_source"), utm_medium=data.get("utm_medium"), utm_campaign=data.get("utm_campaign"))
         db.session.add(order)
@@ -720,8 +742,8 @@ def create_order():
             region=order.region, device_type=order.device_type, utm_source=order.utm_source,
             utm_medium=order.utm_medium, utm_campaign=order.utm_campaign, article_id=order.article_id)
         db.session.commit()
-        return jsonify(order=order_json(order), payment={"mode": os.getenv("PAYMENT_MODE", "sandbox"),
-            "status": "not_started", "message": "Tạo đơn thành công; khởi tạo thanh toán Sandbox ở bước tiếp theo."}), 201
+        return jsonify(order=order_json(order), payment={"mode": PAYMENT_MODE,
+            "status": "not_started", "message": "Tạo đơn thành công."}), 201
     except ValueError as exc:
         db.session.rollback()
         return json_error(str(exc), 409)
@@ -761,6 +783,8 @@ def update_order_status(order_id):
     if order.status == "completed" or order.status == "cancelled": return json_error("Đơn đã ở trạng thái kết thúc.", 409)
     if data["status"] != "cancelled" and order.payment_status != "paid": return json_error("Đơn chưa được thanh toán.", 409)
     if data["status"] == "cancelled":
+        if order.payment_provider == "payos" and order.payment_reference:
+            return json_error("Cần xử lý liên kết hoặc hoàn tiền tại payOS trước khi hủy.", 409)
         order.payment_reference = None
         if order.voucher_code:
             used_voucher = Voucher.query.filter_by(code=order.voucher_code).with_for_update().first()
@@ -797,7 +821,7 @@ LOCAL_FEES = {"urban": 15500, "outer": 29000}
 
 @app.get("/api/payments/sandbox/preview")
 def preview_checkout():
-    if os.getenv("PAYMENT_MODE", "sandbox").lower() != "sandbox":
+    if PAYMENT_MODE != "sandbox":
         return json_error("Sandbox đã tắt.", 409)
     quantity = request.args.get("quantity", type=int)
     region = request.args.get("region", "")
@@ -816,10 +840,119 @@ def preview_checkout():
     return jsonify(quote)
 
 
+@lru_cache(maxsize=1)
+def bank_client():
+    from payos import PayOS
+    return PayOS(client_id=os.environ["PAYOS_CLIENT_ID"], api_key=os.environ["PAYOS_API_KEY"],
+                 checksum_key=os.environ["PAYOS_CHECKSUM_KEY"], timeout=6, max_retries=0)
+
+
+def bank_code(order):
+    # FT- followed by 12 random hex digits, exactly representable in JSON.
+    return int(order.id[3:], 16)
+
+
+def reconcile(order, payment, notice=None):
+    if not payment or order.payment_reference != payment.link_id:
+        return json_error("Chưa có phiên VietQR.", 409)
+    if notice and (notice.payment_link_id != payment.link_id or notice.amount != order.total
+                   or notice.currency != "VND" or notice.code != "00"):
+        return json_error("Thông báo không khớp đơn.", 409)
+    if payment.bank_reference:
+        return jsonify(status="paid")
+    if not can_pay(order.status, order.payment_status):
+        return json_error("Đơn không còn chờ thanh toán.", 409)
+    try:
+        info = bank_client().payment_requests.get(payment.link_id)
+    except Exception:
+        return json_error("Chưa kết nối được payOS. Vui lòng kiểm tra lại.", 503)
+    if info.id != payment.link_id or info.order_code != bank_code(order) or info.amount != order.total:
+        return json_error("Liên kết không khớp đơn.", 409)
+    if info.status != "PAID":
+        if notice:
+            return json_error("Chờ payOS cập nhật.", 503)
+        return jsonify(status=info.status)
+    if (info.amount_paid != order.total or info.amount_remaining != 0 or len(info.transactions) != 1
+            or info.transactions[0].amount != order.total or not info.transactions[0].reference.strip()
+            or (notice and info.transactions[0].reference != notice.reference)):
+        return json_error("Giao dịch cần đối soát thủ công.", 409)
+    payment.bank_reference = info.transactions[0].reference
+    payment.verified_at = utcnow()
+    order.payment_status, order.status = "paid", "processing"
+    record_event("purchase", user_id=order.user_id, order_id=order.id, region=order.region,
+                 device_type=order.device_type, utm_source=order.utm_source, utm_medium=order.utm_medium,
+                 utm_campaign=order.utm_campaign, article_id=order.article_id)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return json_error("Giao dịch đã được ghi nhận cho đơn khác.", 409)
+    return jsonify(status="paid")
+
+
+@app.post("/api/payments/payos/webhook")
+def bank_webhook():
+    if PAYMENT_MODE != "payos":
+        return json_error("VietQR chưa bật.", 503)
+    try:
+        notice = bank_client().webhooks.verify(request.get_data())
+    except Exception:
+        return json_error("Chữ ký không hợp lệ.", 400)
+    if not 0 <= notice.order_code < 2**48:
+        return jsonify(ignored=True)
+    order = Order.query.filter_by(id=f"FT-{notice.order_code:012X}", payment_provider="payos").with_for_update().first()
+    if not order:
+        return jsonify(ignored=True)  # Signed provider setup sample.
+    payment = BankPayment.query.filter_by(order_id=order.id).with_for_update().first()
+    return reconcile(order, payment, notice)
+
+
+@app.post("/api/payments/payos/session")
+@app.post("/api/payments/payos/check")
+@login_required
+def bank_session():
+    if PAYMENT_MODE != "payos":
+        return json_error("VietQR chưa bật.", 503)
+    data = request.get_json(silent=True) or {}
+    order = Order.query.filter_by(id=str(data.get("order_id", "")), user_id=g.current_user.id,
+                                  payment_provider="payos").with_for_update().first()
+    if not order:
+        return json_error("Không tìm thấy đơn VietQR.", 404)
+    payment = BankPayment.query.filter_by(order_id=order.id).with_for_update().first()
+    if request.path.endswith("/check"):
+        return reconcile(order, payment)
+    if not can_pay(order.status, order.payment_status) or order.total <= 0:
+        return json_error("Đơn không thể thanh toán.", 409)
+    if not payment:
+        from payos.types import CreatePaymentLinkRequest
+        url = os.environ["PUBLIC_BASE_URL"].rstrip("/") + "/don-hang"
+        try:
+            link = bank_client().payment_requests.create(CreatePaymentLinkRequest(
+                order_code=bank_code(order), amount=order.total, description=order.id[3:],
+                return_url=url, cancel_url=url))
+        except Exception:
+            return json_error("Không tạo được mã VietQR. Kiểm tra payOS trước khi thử lại.", 503)
+        if (link.amount != order.total or link.order_code != bank_code(order) or link.currency != "VND"
+                or not link.qr_code or not link.checkout_url.startswith("https://pay.payos.vn/")):
+            return json_error("Dữ liệu payOS không khớp.", 409)
+        payment = BankPayment(order_id=order.id, link_id=link.payment_link_id, qr=link.qr_code,
+                              checkout_url=link.checkout_url)
+        order.payment_reference = payment.link_id
+        db.session.add(payment)
+        db.session.commit()
+    import qrcode
+    from qrcode.image.svg import SvgPathImage
+    svg = qrcode.make(payment.qr, image_factory=SvgPathImage).to_string()
+    response = jsonify(mode="payos", amount=order.total, checkout_url=payment.checkout_url,
+                       qr=base64.b64encode(svg).decode("ascii"))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.post("/api/payments/sandbox/session")
 @login_required
 def create_sandbox_payment():
-    if os.getenv("PAYMENT_MODE", "sandbox").lower() != "sandbox":
+    if PAYMENT_MODE != "sandbox":
         return json_error("Module hiện chỉ cho phép chế độ Sandbox.", 409)
     data = request.get_json(silent=True) or {}
     order = Order.query.filter_by(id=str(data.get("order_id", ""))).with_for_update().first()
@@ -828,6 +961,8 @@ def create_sandbox_payment():
         return json_error("Bạn không có quyền thanh toán đơn này.", 403)
     if not can_pay(order.status, order.payment_status):
         return json_error("Đơn không còn chờ thanh toán.", 409)
+    if order.payment_provider not in ("sandbox", "sandbox-local"):
+        return json_error("Đơn không thuộc Sandbox.", 409)
     # Internal sandbox reference. No real payment request is sent to a provider.
     reference = "SBX-" + secrets.token_hex(8).upper()
     order.payment_reference = reference
@@ -841,7 +976,7 @@ def create_sandbox_payment():
 @app.post("/api/payments/sandbox/confirm")
 @login_required
 def confirm_sandbox_payment():
-    if os.getenv("PAYMENT_MODE", "sandbox").lower() != "sandbox":
+    if PAYMENT_MODE != "sandbox":
         return json_error("Sandbox đã tắt.", 409)
     data = request.get_json(silent=True) or {}
     reference = str(data.get("reference", ""))
