@@ -599,3 +599,10 @@ img { display: block; max-width: 100%; }
 .reference-section > p { margin: .75rem 0 1.5rem; }
 .reference-item { display: flex; flex-direction: column; gap: .8rem; padding: 1.25rem; border-radius: 18px; background: #f1f5eb; color: #173f2a; overflow-wrap: anywhere; }
 .reference-item .text-link { margin-top: auto; }
+
+.preview { margin: 1rem 0; padding: 1.25rem; background: #f2f6ed; border-radius: 1rem; }
+.preview summary { cursor: pointer; font-weight: 700; color: #173f2a; }
+.preview p { margin: .85rem 0; line-height: 1.55; }
+.preview label { display: inline-block; margin: .4rem 1rem .4rem 0; }
+.preview select { padding: .6rem; border-radius: .5rem; background: white; }
+.preview button { margin: .3rem 0; }

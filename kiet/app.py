@@ -789,6 +789,33 @@ def sandbox_result(outcome):
     raise ValueError("Cần kết quả success hoặc failed.")
 
 
+# Public reference prices only. Never write this quote to orders or analytics.
+PLUM_SOURCE = "https://tripmart.vn/product/man-tam-hoa-moc-chau-say-deo-vi-gung-cay"
+PLUM_PRICE = 50000
+LOCAL_FEES = {"urban": 15500, "outer": 29000}
+
+
+@app.get("/api/payments/sandbox/preview")
+def preview_checkout():
+    if os.getenv("PAYMENT_MODE", "sandbox").lower() != "sandbox":
+        return json_error("Sandbox đã tắt.", 409)
+    quantity = request.args.get("quantity", type=int)
+    region = request.args.get("region", "")
+    if not quantity or not 1 <= quantity <= 10 or region not in LOCAL_FEES:
+        return json_error("Chọn từ 1 đến 10 gói và khu vực giao hàng.")
+    fee = LOCAL_FEES[region]
+    subtotal = PLUM_PRICE * quantity
+    quote = dict(sandbox=True, quantity=quantity, subtotal=subtotal, shipping_fee=fee,
+                 total=subtotal + fee, source=PLUM_SOURCE, as_of="2026-12-23",
+                 carrier="https://ghn.vn/pages/dich-vu-giao-hang")
+    if "outcome" in request.args:
+        try:
+            quote["payment_status"], quote["status"] = sandbox_result(request.args["outcome"])
+        except ValueError as exc:
+            return json_error(str(exc))
+    return jsonify(quote)
+
+
 @app.post("/api/payments/sandbox/session")
 @login_required
 def create_sandbox_payment():

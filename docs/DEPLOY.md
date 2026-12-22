@@ -16,3 +16,11 @@ Dùng một database MySQL 8 trống trên [Filess Free](https://filess.io/free-
 - Kiểm tra `/api/health`, `/khoa/api/products`, `/khoa/api/batches`, đăng nhập và mở trang trên điện thoại. Khách chưa đăng nhập phải nhận 403 ở `/khoa/api/dashboard`.
 
 [Render Free](https://render.com/docs/free) có thể ngủ sau 15 phút không có truy cập. Filess Free giới hạn 10 MB mỗi database. Theo dõi dung lượng bảng sự kiện trước khi dùng lâu dài. Trang GitHub Pages tiếp tục phục vụ các mã QR danh mục đã in.
+
+## Kiểm thử thanh toán ngày 23/12/2026
+
+Tại `/san-pham`, mở **Thử mua mận sấy gừng**. Giá [Tripmart](https://tripmart.vn/product/man-tam-hoa-moc-chau-say-deo-vi-gung-cay) 50.000 đồng/gói 200 g dùng để tính thử. [GHN](https://ghn.vn/pages/dich-vu-giao-hang) công bố cước nội tỉnh Sơn La tới 3 kg là 15.500 đồng nội thành và 29.000 đồng ngoại thành, chưa tính phụ phí. Xem [eGap 2190](https://ninhbinh.egap.vn/cong-viec/2190) cho lịch sử sản xuất. Chưa có bằng chứng liên kết lô cụ thể với gói trên Tripmart.
+
+API GET `/api/payments/sandbox/preview?quantity=1&region=urban` không ghi đơn hay doanh thu. Chọn `outer` để thử ngoại thành, thêm `&outcome=failed` hoặc `&outcome=success` để xem kết quả.
+
+Chạy `python kiet/check_checkout_mysql.py` với DB_PORT, DB_USER và DB_PASSWORD của MySQL cục bộ có quyền tạo và xóa database thử. Script chỉ kết nối 127.0.0.1, tạo schema riêng rồi xóa sau kiểm thử. Dữ liệu biên kiểm thử không được nhập vào Filess. Trước khi mở bán cần xác nhận SKU, tồn kho, giá, biểu phí và hồ sơ lô với nhà cung cấp. Sandbox nội bộ không xác minh giao dịch ngân hàng.

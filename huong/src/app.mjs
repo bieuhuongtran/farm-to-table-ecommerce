@@ -125,6 +125,57 @@ function productGrid(products) {
   return `<div class="product-grid">${products.map(productCard).join("")}</div>`;
 }
 
+function plumJournal() {
+  return `<details class="preview">
+    <summary>Nhật ký sản xuất · Mận sấy gừng HTX 19/5</summary>
+    <p>Ngày 10/11/2021, HTX ghi nhận hoàn thành công việc “Vùng nguyên liệu” tại Mộc Châu, Sơn La. Hồ sơ ghi diện tích 20 ha.</p>
+    <p>2190 là mã sản phẩm trên eGap. Bản ghi lịch sử này chưa xác định lô hàng hiện tại.</p>
+    <a class="text-link" href="https://ninhbinh.egap.vn/cong-viec/2190">Đọc nhật ký eGap ↗</a>
+  </details>`;
+}
+
+function previewPanel() {
+  return `<details class="preview">
+    <summary>Thử mua mận sấy gừng 200 g · Sandbox</summary>
+    <p>HTX 19/5 Mộc Châu · Mận Tam Hoa nguyên hạt. Chỉ tính thử theo giá tham khảo, không thu tiền, giữ hàng hay tạo đơn thật.</p>
+    <label>Số gói <select name="packs">${Array.from({length:10},(_,i)=>`<option>${i+1}</option>`).join("")}</select></label>
+    <label>Giao nội tỉnh Sơn La <select name="zone"><option value="urban">Nội thành</option><option value="outer">Ngoại thành</option></select></label>
+    <p>Giả định kiện hàng tính cước tối đa 3 kg, chưa gồm phụ phí.</p>
+    <button class="button button-primary" data-action="preview">Tính tiền giỏ thử</button>
+    <div aria-live="polite" class="quote"></div>
+  </details>`;
+}
+
+async function previewCheckout(button) {
+  const panel = button.closest(".preview");
+  const box = panel.querySelector(".quote");
+  const params = new URLSearchParams({quantity: panel.querySelector("[name=packs]").value,
+    region: panel.querySelector("[name=zone]").value});
+  if (button.dataset.result) params.set("outcome", button.dataset.result);
+  const inputs = panel.querySelectorAll("button, select");
+  inputs.forEach(el => el.disabled = true);
+  try {
+    const response = await fetch("/api/payments/sandbox/preview?" + params);
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    box.innerHTML = `<p>${data.quantity} gói · ${formatVnd(data.subtotal)} + phí giao ${formatVnd(data.shipping_fee)}</p>
+      <strong>Tổng thử ${formatVnd(data.total)}</strong>
+      <p>Nguồn ngày 23/12/2026 · <a class="text-link" href="${e(data.source)}">Tripmart</a> · <a class="text-link" href="${e(data.carrier)}">GHN</a></p>
+      ${data.payment_status === "paid" ? "<strong>Thanh toán thử thành công. Không trừ tiền.</strong>" :
+      `${data.payment_status === "failed" ? "<p>Thanh toán thử thất bại. Bạn có thể thử lại.</p>" : ""}
+      <button class="button button-primary" data-action="preview" data-result="success">Thanh toán thử</button>
+      <button class="button button-quiet" data-action="preview" data-result="failed">Mô phỏng thất bại</button>`}`;
+  } catch {
+    box.textContent = "Không lấy được báo giá thử. Vui lòng thử lại.";
+  } finally {
+    inputs.forEach(el => el.disabled = false);
+  }
+}
+
+document.addEventListener("change", event => {
+  event.target.closest(".preview")?.querySelector(".quote").replaceChildren();
+});
+
 function referenceGrid(rows) {
   if (!rows.length) return "";
   return `<section class="reference-section"><h2>Tham khảo OCOP Sơn La</h2>
@@ -156,7 +207,7 @@ function catalogPage() {
   const results = filterProducts(state.products, { query, category, inStock, sort });
   const references = filterProducts(state.references.filter(p=>!p.kiet_id), {query,category,inStock,sort});
   const listing = state.catalogStatus === "loading" ? loading("Đang tải danh mục từ API thương mại…") : state.catalogStatus === "error" ? errorState(state.catalogError) : results.length || !references.length ? productGrid(results) : "";
-  return `${banner({ eyebrow: "TỪ NGUỒN CUNG ĐƯỢC KẾT NỐI", title: "Chọn điều lành<br><em>cho gian bếp.</em>", intro: "Tìm kiếm theo tên hoặc danh mục. Sản phẩm, giá và tồn kho lấy từ API của hệ thống.", crumbs: ["Sản phẩm"] })}<section class="container catalog-section"><form class="catalog-toolbar" data-form="catalog"><label class="search-field">${icon("search")}<input name="q" value="${e(query)}" placeholder="Bạn đang tìm gì?" aria-label="Tìm sản phẩm"><button type="submit" class="search-submit">Tìm kiếm</button></label><label class="select-wrap"><span>Danh mục</span><select name="category"><option value="all">Tất cả danh mục</option>${categories.map((item) => `<option ${item === category ? "selected" : ""} value="${e(item)}">${e(item)}</option>`).join("")}</select></label><label class="select-wrap sort-select"><span>Sắp xếp</span><select name="sort"><option value="featured" ${sort === "featured" ? "selected" : ""}>Gợi ý</option><option value="price-asc" ${sort === "price-asc" ? "selected" : ""}>Giá thấp đến cao</option><option value="price-desc" ${sort === "price-desc" ? "selected" : ""}>Giá cao đến thấp</option><option value="name" ${sort === "name" ? "selected" : ""}>Tên A–Z</option></select></label><label class="stock-filter"><input type="checkbox" name="stock" value="yes" ${inStock ? "checked" : ""}><span>Chỉ xem còn hàng</span></label></form><div class="catalog-results-heading"><span>${state.catalogStatus === "ready" ? `${results.length} đang bán · ${references.length} tham khảo` : "Danh mục"}</span><span>Chỉ sản phẩm còn hàng mới có thể đặt mua</span></div>${listing}${referenceGrid(references)}</section>`;
+  return `${banner({ eyebrow: "TỪ NGUỒN CUNG ĐƯỢC KẾT NỐI", title: "Chọn điều lành<br><em>cho gian bếp.</em>", intro: "Tìm kiếm theo tên hoặc danh mục. Sản phẩm, giá và tồn kho lấy từ API của hệ thống.", crumbs: ["Sản phẩm"] })}<section class="container catalog-section"><form class="catalog-toolbar" data-form="catalog"><label class="search-field">${icon("search")}<input name="q" value="${e(query)}" placeholder="Bạn đang tìm gì?" aria-label="Tìm sản phẩm"><button type="submit" class="search-submit">Tìm kiếm</button></label><label class="select-wrap"><span>Danh mục</span><select name="category"><option value="all">Tất cả danh mục</option>${categories.map((item) => `<option ${item === category ? "selected" : ""} value="${e(item)}">${e(item)}</option>`).join("")}</select></label><label class="select-wrap sort-select"><span>Sắp xếp</span><select name="sort"><option value="featured" ${sort === "featured" ? "selected" : ""}>Gợi ý</option><option value="price-asc" ${sort === "price-asc" ? "selected" : ""}>Giá thấp đến cao</option><option value="price-desc" ${sort === "price-desc" ? "selected" : ""}>Giá cao đến thấp</option><option value="name" ${sort === "name" ? "selected" : ""}>Tên A–Z</option></select></label><label class="stock-filter"><input type="checkbox" name="stock" value="yes" ${inStock ? "checked" : ""}><span>Chỉ xem còn hàng</span></label></form><div class="catalog-results-heading"><span>${state.catalogStatus === "ready" ? `${results.length} đang bán · ${references.length} tham khảo` : "Danh mục"}</span><span>Chỉ sản phẩm còn hàng mới có thể đặt mua</span></div>${references.some(p => p.id === "OCOP-SL-0061") ? previewPanel() + plumJournal() : ""}${listing}${referenceGrid(references)}</section>`;
 }
 
 function productDetailPage(id) {
@@ -233,7 +284,7 @@ function promoPage() {
 }
 
 function tracePage(id = "") {
-  if (!id) return `${banner({ eyebrow: "QR TRUY XUẤT", title: "Theo dấu hành trình<br><em>có bản ghi.</em>", intro: "Nhập mã lô do nhà cung cấp hoặc hệ thống cấp. Mùa Lành không tự tạo mã lô.", crumbs: ["Truy xuất"] })}<section class="container trace-lookup"><p><a class="text-link" href="https://ngdangkhoa0605-web.github.io/farm-trace/">Xem danh mục OCOP Sơn La và tải QR sản phẩm ↗</a></p><form data-form="trace" class="trace-search"><label for="batch-id">Mã lô trên nhãn sản phẩm</label><div><input id="batch-id" name="batch_id" placeholder="Nhập mã lô" required><button class="button button-primary" type="submit">Tra cứu ${icon("search", 17)}</button></div><small>Chỉ mã có trong API truy xuất Khoa mới hiển thị thông tin.</small></form><div class="trace-explainer"><span class="state-symbol">${icon("shield", 27)}</span><h2>Trang này kiểm tra bản ghi thật</h2><p>Nếu API chưa có lô hoặc nhật ký, hệ thống sẽ hiển thị trạng thái chưa có dữ liệu. Thông tin sản phẩm OCOP không tự chứng minh chứng nhận hữu cơ.</p></div></section>`;
+  if (!id) return `${banner({ eyebrow: "QR TRUY XUẤT", title: "Theo dấu hành trình<br><em>có bản ghi.</em>", intro: "Nhập mã lô do nhà cung cấp hoặc hệ thống cấp. Mùa Lành không tự tạo mã lô.", crumbs: ["Truy xuất"] })}<section class="container trace-lookup">${plumJournal()}<p><a class="text-link" href="https://ngdangkhoa0605-web.github.io/farm-trace/">Xem danh mục OCOP Sơn La và tải QR sản phẩm ↗</a></p><form data-form="trace" class="trace-search"><label for="batch-id">Mã lô trên nhãn sản phẩm</label><div><input id="batch-id" name="batch_id" placeholder="Nhập mã lô" required><button class="button button-primary" type="submit">Tra cứu ${icon("search", 17)}</button></div><small>Chỉ mã có trong API truy xuất Khoa mới hiển thị thông tin.</small></form><div class="trace-explainer"><span class="state-symbol">${icon("shield", 27)}</span><h2>Trang này kiểm tra bản ghi thật</h2><p>Nếu API chưa có lô hoặc nhật ký, hệ thống sẽ hiển thị trạng thái chưa có dữ liệu. Thông tin sản phẩm OCOP không tự chứng minh chứng nhận hữu cơ.</p></div></section>`;
   const result = state.traceResult;
   const busy = state.traceLoading;
   if (busy) return `${banner({ eyebrow: "ĐANG KIỂM TRA MÃ LÔ", title: "Đang tìm bản ghi…", intro: `Mã tra cứu: ${e(id)}`, crumbs: ["Truy xuất", id] })}<div class="container">${loading("Đang yêu cầu danh sách lô từ API Khoa…")}</div>`;
@@ -469,6 +520,7 @@ app.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-action]");
   if (!button) return;
   const action = button.dataset.action;
+  if (action === "preview") return previewCheckout(button);
   if (action === "add-to-cart") return addToCart(button.dataset.product);
   if (action === "focus-search") { navigate("/san-pham"); setTimeout(() => document.querySelector('[name="q"]')?.focus(), 50); }
   if (action === "menu") { const menu = document.querySelector(".mobile-nav"); menu.hidden = !menu.hidden; }
