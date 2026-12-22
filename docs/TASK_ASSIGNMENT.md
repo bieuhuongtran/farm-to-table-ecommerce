@@ -15,6 +15,39 @@
 | **Kiệt** | Backend; cơ sở dữ liệu; xác thực và phân quyền; sản phẩm; tồn kho; giỏ hàng; đơn hàng; voucher; Google Maps API; thanh toán Sandbox; bảo mật. Phối hợp thống nhất hợp đồng dữ liệu và luồng tích hợp với giao diện, truy xuất và dashboard. |
 | **Khoa** | Quản lý lô hàng; nhật ký canh tác; truy xuất QR Code; dữ liệu từ nguồn được cấp quyền; phân tích dữ liệu có nguồn; dashboard tương tác. Phối hợp thống nhất cấu trúc dữ liệu lô hàng, sản phẩm và giao dịch để QR và dashboard sử dụng nhất quán. |
 
+### 2.1. Nhiệm vụ tiếp theo sau khi rà soát mã
+
+Phạm vi rà soát gồm `main@0fee1e6` và `feature/huong-frontend@c8da1d6`. Các ô dưới đây theo dõi lần tích hợp tiếp theo. Đánh dấu khi có kết quả và liên kết minh chứng trong PR.
+
+**Ưu tiên trước khi nghiệm thu** — Kiệt xử lý trạng thái thanh toán và cùng Khoa chốt MySQL, ID sản phẩm, nguồn sự kiện. Hương có thể kiểm tra giao diện ngay. Để kiểm tra trọn luồng, nhóm cần ít nhất một sản phẩm có giá, tồn kho và lô đã xác minh.
+
+#### Hương — Frontend, kiểm thử và trải nghiệm mua hàng
+
+Nhánh frontend đã có báo cáo tại `huong/docs/TEST_REPORT.md` với 39 ca đạt và một ca bị chặn do danh mục bán hàng trống. Đây là kết quả đã ghi nhận trên nhánh riêng.
+
+- [ ] Cài hoặc xác nhận Node.js và npm trên máy tích hợp. Dùng bản có sẵn `WebSocket` cho kiểm thử Chrome (Hương đã dùng Node.js 26). Trong `huong/`, chạy `npm run build`, `npm test`, `npm run dev` và chạy `npm run test:browser` ở cửa sổ khác.
+- [ ] Kiểm tra giao diện trên điện thoại và máy tính, lưu ảnh responsive và báo cáo Lighthouse sau tích hợp. So sánh thời gian tải và khả năng truy cập với báo cáo trước.
+- [ ] Hoàn thiện luồng chọn sản phẩm, giỏ hàng, voucher, phí giao hàng và thanh toán. Hiển thị tổng tiền từ API, xử lý hết hàng, lỗi mạng và thử lại mà không tạo đơn trùng.
+- [ ] Gửi `utm_medium` khi tạo đơn trong `huong/src/app.mjs` cùng source và campaign. Kiểm tra API phiên đăng nhập, CSRF, đặt hàng, Sandbox và mở đúng hồ sơ QR từ sản phẩm đã đối chiếu.
+
+#### Kiệt — Backend và nghiệp vụ
+
+- [ ] **Ưu tiên cao** — Khi hủy đơn, `kiet/app.py` hoàn kho nhưng hai API Sandbox vẫn cho phép tạo hoặc xác nhận phiên với đơn đã hủy chưa trả tiền. Kiểm tra chế độ Sandbox và trạng thái đơn ở cả hai API. Khóa đơn khi xác nhận, từ chối phiên cũ sau khi hủy và bảo đảm hai yêu cầu đồng thời chỉ ghi một `purchase`.
+- [ ] Kiểm thử Sandbox thành công, thất bại, thử lại, hủy và xác nhận lặp. Đối chiếu trạng thái đơn, tồn kho, lượt dùng voucher và sự kiện. Ghi rõ kết quả mô phỏng nội bộ và kết quả từ cổng ngoài nếu có.
+- [ ] Thêm `utm_medium` vào API, model, migration MySQL, đơn, sự kiện và view dashboard. Kiểm tra giá trị được giữ đến `purchase`.
+- [ ] Xây dựng API Flash Sale và ảnh sản phẩm. Bổ sung API danh sách voucher khả dụng bên cạnh hai API tạo và xác thực đã có. Thống nhất với Hương dữ liệu giá, thời hạn, điều kiện và ảnh có nguồn.
+- [ ] Tính phí giao hàng theo quy tắc nhóm thống nhất. Lưu phí vào đơn và đối chiếu tổng thanh toán bằng tiền hàng trừ giảm giá cộng phí giao hàng.
+- [ ] Cấu hình MySQL chung với Khoa, cấp quyền đọc các view đơn, chi tiết đơn và sự kiện. Bàn giao cấu hình mẫu, giữ mật khẩu ngoài Git. Cung cấp ID số và SKU để đối chiếu danh mục.
+
+#### Khoa — Database, QR và Dashboard
+
+- [ ] Mở rộng từ 5 lên **50–100 sản phẩm** có nguồn. Lưu URL, mã gốc, ngày lấy và kiểm tra trùng. Chỉ đưa vào danh mục bán khi có giá và tồn kho xác thực.
+- [ ] Cùng Kiệt lập bảng đối chiếu ID số, SKU và ID chuỗi của Khoa. Báo cáo các mã thiếu hoặc trùng, chỉ gắn QR khi đã xác nhận quan hệ sản phẩm và lô.
+- [ ] Cấu hình `PUBLIC_BASE_URL` bằng tên miền HTTPS triển khai. Quét QR bằng điện thoại ngoài mạng nội bộ, kiểm tra `/trace/{batch_id}` mở đúng lô và mã lạ trả 404.
+- [ ] Nhập lô và nhật ký canh tác từ hồ sơ nhà cung cấp được phép sử dụng. Đối chiếu cơ sở, mốc thời gian, hạn dùng và nguồn từng nhật ký theo mục 5.1.
+- [ ] Kết nối dashboard với các view của Kiệt. Website gửi `/api/events` tới Kiệt nhưng `khoa/app.py` hiện đếm `khoa_events`. Đối chiếu từng bước từ `product_view` đến `purchase` theo cùng khoảng thời gian. Chỉ tính giao dịch do backend xác nhận, tránh đếm lại khi đồng bộ.
+- [ ] Trong 7 biểu đồ đã khai báo ở `khoa/static/dashboard.js`, nghiệm thu tối thiểu 5 biểu đồ tương tác gồm doanh thu, danh mục, bài viết, sản phẩm và trạng thái đơn. Thử lọc theo ngày, kênh, danh mục, mở chi tiết doanh thu và đối chiếu với MySQL. Lưu ảnh và số liệu đối soát.
+
 ## 3. Kế hoạch triển khai
 
 Thời lượng từng giai đoạn do nhóm xác định theo lịch môn học. Các giai đoạn và đầu ra dự kiến:
