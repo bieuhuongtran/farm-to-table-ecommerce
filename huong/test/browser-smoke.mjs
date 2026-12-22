@@ -110,7 +110,7 @@ async function viewport(width, height, screenshotName) {
     width, height, deviceScaleFactor: 1, mobile: width <= 500, screenWidth: width, screenHeight: height,
   });
   await cdp.navigate(`${baseUrl}/`);
-  const metrics = await cdp.evaluate(`({inner: innerWidth, document: document.documentElement.scrollWidth, title: document.title, h1: document.querySelector('h1')?.innerText || '', state: document.querySelector('.empty-state, .error-state')?.innerText || '', heroImageLoaded: (document.querySelector('.hero-photo img')?.naturalWidth || 0) > 0})`);
+  const metrics = await cdp.evaluate(`({inner: innerWidth, document: document.documentElement.scrollWidth, title: document.title, h1: document.querySelector('h1')?.innerText || '', state: document.querySelector('.home-products')?.innerText || '', heroImageLoaded: (document.querySelector('.hero-photo img')?.naturalWidth || 0) > 0})`);
   await cdp.screenshot(screenshotName);
   assert.equal(metrics.inner, width, `viewport width should be ${width}`);
   assert.ok(metrics.document <= width + 1, `horizontal overflow: document is ${metrics.document}px at ${width}px`);

@@ -594,3 +594,8 @@ img { display: block; max-width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.reference-section { margin: 2rem 0; }
+.reference-section > p { margin: .75rem 0 1.5rem; }
+.reference-item { display: flex; flex-direction: column; gap: .8rem; padding: 1.25rem; border-radius: 18px; background: #f1f5eb; color: #173f2a; overflow-wrap: anywhere; }
+.reference-item .text-link { margin-top: auto; }

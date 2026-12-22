@@ -19,5 +19,7 @@ COPY khoa/templates ./khoa/templates
 COPY khoa/static ./khoa/static
 COPY khoa/data/ocop_sonla_public.csv ./khoa/data/
 COPY web.py .
+RUN mkdir /app/runtime && chown 10001 /app/runtime
+ENV HOME=/app/runtime
 USER 10001
 CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT:-10000} --workers 1 --threads 3 --timeout 120 web:application"]

@@ -7,6 +7,7 @@ const state = {
   user: null,
   csrfToken: "",
   products: [],
+  references: [],
   shipping: [], sales: [], vouchers: [], batches: [],
   catalogStatus: "loading",
   cart: null,
@@ -124,12 +125,23 @@ function productGrid(products) {
   return `<div class="product-grid">${products.map(productCard).join("")}</div>`;
 }
 
+function referenceGrid(rows) {
+  if (!rows.length) return "";
+  return `<section class="reference-section"><h2>Tham khảo OCOP Sơn La</h2>
+    <p>Thông tin từ cổng dữ liệu tỉnh Sơn La ngày 14/02/2025. Chưa có giá và tồn kho để đặt mua.</p>
+    <div class="product-grid">${rows.map(p => `<article class="reference-item">
+      <span class="eyebrow">${e(p.id)}</span><h3>${e(p.name)}</h3>
+      <p>${e(p.producer_name)}</p>
+      <a class="text-link" href="https://ngdangkhoa0605-web.github.io/farm-trace/${encodeURIComponent(p.id)}.html">Xem nguồn và mã QR ↗</a>
+    </article>`).join("")}</div></section>`;
+}
+
 function homePage() {
   const featured = state.catalogStatus === "ready" ? state.products.slice(0, 4) : [];
   const productsView = state.catalogStatus === "loading" ? loading("Đang kiểm tra danh mục sản phẩm…") : state.catalogStatus === "error" ? errorState(state.catalogError) : productGrid(featured);
   return `<section class="hero"><div class="container hero-grid"><div class="hero-copy"><span class="eyebrow hero-eyebrow"><span class="eyebrow-dot"></span> MÙA VỤ • NGUỒN GỐC • AN TÂM</span><h1>Từ mùa đất<br>lành <em>đến bàn ăn.</em></h1><p>Khám phá sản phẩm nông nghiệp với thông tin rõ ràng, nguồn cung minh bạch và dữ liệu truy xuất khi có bản ghi xác nhận.</p><div class="hero-actions">${link("/san-pham", `Khám phá sản phẩm ${icon("arrow", 18)}`, 'class="button button-primary"')}${link("/truy-xuat", `${icon("shield", 18)} Cách truy xuất`, 'class="button button-quiet"')}</div><div class="hero-proof"><div class="proof-icon">${icon("shield", 20)}</div><div><strong>Thấy gì, biết rõ điều đó</strong><span>Trường chưa có dữ liệu sẽ được ghi rõ.</span></div></div></div><div class="hero-visual"><div class="hero-photo"><img src="/assets/images/home-hero.webp" srcset="/assets/images/home-hero-480.webp 480w, /assets/images/home-hero-800.webp 800w, /assets/images/home-hero-1280.webp 1280w" sizes="(max-width: 680px) calc(100vw - 56px), (max-width: 1080px) 48vw, 540px" alt="Rau củ và rau thơm trong giỏ, ảnh minh họa" fetchpriority="high" decoding="async"></div><div class="hero-photo-label"><span>${icon("leaf", 17)} TƯƠI THEO MÙA</span><small>Ảnh minh họa, không đại diện cho lô hàng cụ thể</small></div><div class="hero-stamp"><span>CHỌN ĐIỀU</span><strong>LÀNH</strong><span>MỖI NGÀY</span></div><span class="hero-squiggle" aria-hidden="true">✳</span></div></div></section>
     <section class="value-strip"><div class="container value-grid"><div><span class="value-icon">${icon("leaf", 21)}</span><span><strong>Theo mùa</strong><small>Gợi ý từ dữ liệu danh mục</small></span></div><div><span class="value-icon">${icon("shield", 21)}</span><span><strong>Rõ nguồn</strong><small>Chỉ hiển thị nguồn được cung cấp</small></span></div><div><span class="value-icon">${icon("box", 21)}</span><span><strong>Truy xuất</strong><small>Tra cứu lô khi có bản ghi thật</small></span></div><div><span class="value-icon">${icon("heart", 21)}</span><span><strong>Chọn vừa đủ</strong><small>Thông tin trước khi mua sắm</small></span></div></div></section>
-    <section class="section container home-products"><div class="section-heading"><div><span class="eyebrow">GỢI Ý TỪ DANH MỤC</span><h2>Điều lành đang có</h2><p>Sản phẩm và giá được tải trực tiếp từ API thương mại.</p></div>${link("/san-pham", `Xem toàn bộ ${icon("arrow", 17)}`, 'class="text-link"')}</div>${productsView}</section>
+    <section class="section container home-products"><div class="section-heading"><div><span class="eyebrow">GỢI Ý TỪ DANH MỤC</span><h2>Điều lành đang có</h2><p>${featured.length ? "Chọn sản phẩm để xem giá và nơi cung cấp." : "Chưa có sản phẩm đang bán."}</p></div>${link("/san-pham", `Xem toàn bộ ${icon("arrow", 17)}`, 'class="text-link"')}</div>${!featured.length && state.catalogStatus==="ready" && state.references.length ? referenceGrid(state.references.slice(0,4)) : productsView}</section>
     <section class="trace-promo"><div class="container trace-promo-inner"><div class="trace-illustration"><div class="trace-qr">${icon("box", 54)}<span>QR</span></div><span class="trace-leaf leaf-one">✳</span><span class="trace-leaf leaf-two">✳</span></div><div class="trace-copy"><span class="eyebrow">MỘT MÃ QR • MỘT BẢN GHI</span><h2>Quét để xem<br><em>thông tin có thật.</em></h2><p>Tìm lô hàng trong dữ liệu của module truy xuất. Nếu chưa có bản ghi, trang sẽ nói rõ thay vì tự tạo hành trình.</p>${link("/truy-xuat", `Tra cứu nguồn gốc ${icon("arrow", 17)}`, 'class="button button-light"')}</div></div></section>
     <section class="section container home-journal"><div class="section-heading"><div><span class="eyebrow">CÂU CHUYỆN MÙA LÀNH</span><h2>Chọn hiểu hơn một chút</h2><p>Cẩm nang về mùa vụ, truy xuất và cách bảo quản thực phẩm.</p></div>${link("/blog", `Đọc cẩm nang ${icon("arrow", 17)}`, 'class="text-link"')}</div><div class="article-grid">${articles.slice(0, 3).map(articleCard).join("")}</div></section>`;
 }
@@ -142,8 +154,9 @@ function catalogPage() {
   const inStock = params.get("stock") === "yes";
   const categories = [...new Set(state.products.map((product) => product.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
   const results = filterProducts(state.products, { query, category, inStock, sort });
-  const listing = state.catalogStatus === "loading" ? loading("Đang tải danh mục từ API thương mại…") : state.catalogStatus === "error" ? errorState(state.catalogError) : productGrid(results);
-  return `${banner({ eyebrow: "TỪ NGUỒN CUNG ĐƯỢC KẾT NỐI", title: "Chọn điều lành<br><em>cho gian bếp.</em>", intro: "Tìm kiếm theo tên hoặc danh mục. Sản phẩm, giá và tồn kho lấy từ API của hệ thống.", crumbs: ["Sản phẩm"] })}<section class="container catalog-section"><form class="catalog-toolbar" data-form="catalog"><label class="search-field">${icon("search")}<input name="q" value="${e(query)}" placeholder="Bạn đang tìm gì?" aria-label="Tìm sản phẩm"><button type="submit" class="search-submit">Tìm kiếm</button></label><label class="select-wrap"><span>Danh mục</span><select name="category"><option value="all">Tất cả danh mục</option>${categories.map((item) => `<option ${item === category ? "selected" : ""} value="${e(item)}">${e(item)}</option>`).join("")}</select></label><label class="select-wrap sort-select"><span>Sắp xếp</span><select name="sort"><option value="featured" ${sort === "featured" ? "selected" : ""}>Gợi ý</option><option value="price-asc" ${sort === "price-asc" ? "selected" : ""}>Giá thấp đến cao</option><option value="price-desc" ${sort === "price-desc" ? "selected" : ""}>Giá cao đến thấp</option><option value="name" ${sort === "name" ? "selected" : ""}>Tên A–Z</option></select></label><label class="stock-filter"><input type="checkbox" name="stock" value="yes" ${inStock ? "checked" : ""}><span>Chỉ xem còn hàng</span></label></form><div class="catalog-results-heading"><span>${state.catalogStatus === "ready" ? `${results.length} kết quả` : "Danh mục"}</span><span>Thông tin sản phẩm lấy từ API • Ảnh trên thẻ là minh họa</span></div>${listing}</section>`;
+  const references = filterProducts(state.references.filter(p=>!p.kiet_id), {query,category,inStock,sort});
+  const listing = state.catalogStatus === "loading" ? loading("Đang tải danh mục từ API thương mại…") : state.catalogStatus === "error" ? errorState(state.catalogError) : results.length || !references.length ? productGrid(results) : "";
+  return `${banner({ eyebrow: "TỪ NGUỒN CUNG ĐƯỢC KẾT NỐI", title: "Chọn điều lành<br><em>cho gian bếp.</em>", intro: "Tìm kiếm theo tên hoặc danh mục. Sản phẩm, giá và tồn kho lấy từ API của hệ thống.", crumbs: ["Sản phẩm"] })}<section class="container catalog-section"><form class="catalog-toolbar" data-form="catalog"><label class="search-field">${icon("search")}<input name="q" value="${e(query)}" placeholder="Bạn đang tìm gì?" aria-label="Tìm sản phẩm"><button type="submit" class="search-submit">Tìm kiếm</button></label><label class="select-wrap"><span>Danh mục</span><select name="category"><option value="all">Tất cả danh mục</option>${categories.map((item) => `<option ${item === category ? "selected" : ""} value="${e(item)}">${e(item)}</option>`).join("")}</select></label><label class="select-wrap sort-select"><span>Sắp xếp</span><select name="sort"><option value="featured" ${sort === "featured" ? "selected" : ""}>Gợi ý</option><option value="price-asc" ${sort === "price-asc" ? "selected" : ""}>Giá thấp đến cao</option><option value="price-desc" ${sort === "price-desc" ? "selected" : ""}>Giá cao đến thấp</option><option value="name" ${sort === "name" ? "selected" : ""}>Tên A–Z</option></select></label><label class="stock-filter"><input type="checkbox" name="stock" value="yes" ${inStock ? "checked" : ""}><span>Chỉ xem còn hàng</span></label></form><div class="catalog-results-heading"><span>${state.catalogStatus === "ready" ? `${results.length} đang bán · ${references.length} tham khảo` : "Danh mục"}</span><span>Chỉ sản phẩm còn hàng mới có thể đặt mua</span></div>${listing}${referenceGrid(references)}</section>`;
 }
 
 function productDetailPage(id) {
@@ -564,7 +577,7 @@ async function start() {
   try { sessionStorage.setItem("huong-attribution", JSON.stringify(state.attribution)); } catch { /* Storage may be disabled. */ }
   try { await refreshSession(); } catch { state.user = null; state.csrfToken = ""; }
   await Promise.all([loadCatalog(), ...[
-    ["sales",api.sales], ["vouchers",api.vouchers], ["shipping",api.shipping], ["batches",api.khoaBatches]
+    ["references",api.khoaProducts], ["sales",api.sales], ["vouchers",api.vouchers], ["shipping",api.shipping], ["batches",api.khoaBatches]
   ].map(async ([key,load])=>{
     try { state[key]=(await load()).items; }
     catch { state[key+"Error"]=true; }
