@@ -1,3 +1,5 @@
+[Bàn giao tích hợp và kiểm thử](docs/TEAM_HANDOFF.md) · [Tra cứu OCOP công khai](https://ngdangkhoa0605-web.github.io/farm-trace/)
+
 # Nền tảng thương mại điện tử nông sản sạch và thực phẩm hữu cơ
 
 **Môn học:** Thương mại điện tử (ECOM430984)

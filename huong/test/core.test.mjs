@@ -7,7 +7,7 @@ test("browser tracking permits only events accepted from a browser", () => {
   assert.equal(eventPayload("purchase", { order_id: "FT-123" }), null);
   assert.equal(eventPayload("begin_checkout"), null);
   assert.deepEqual(eventPayload("product_view", { product_id: 7, utm_source: "newsletter", utm_medium: "email", utm_campaign: "spring" }), {
-    event_name: "product_view", product_id: 7, utm_source: "newsletter", utm_campaign: "spring",
+    event_name: "product_view", product_id: 7, utm_source: "newsletter", utm_medium: "email", utm_campaign: "spring",
   });
 });
 

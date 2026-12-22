@@ -1,3 +1,5 @@
+> Báo cáo trước khi tích hợp. Xem [kết quả hiện tại](../../docs/TEAM_HANDOFF.md).
+
 # API integration status — Hương
 
 Updated: 2026-12-21. Observed on localhost with the Kiet and Khoa Flask modules running on SQLite. This is direct local verification, not production or shared-staging verification.

@@ -20,6 +20,11 @@ CREATE TABLE IF NOT EXISTS kiet_products (
   category VARCHAR(128),
   price BIGINT NOT NULL,
   unit VARCHAR(64),
+  image_url VARCHAR(1024),
+  image_source VARCHAR(1024),
+  sale_price BIGINT,
+  sale_starts_at DATETIME,
+  sale_ends_at DATETIME,
   stock_quantity INT NOT NULL DEFAULT 0,
   producer_name VARCHAR(255),
   region VARCHAR(512),
@@ -83,6 +88,7 @@ CREATE TABLE IF NOT EXISTS kiet_orders (
   longitude DECIMAL(10,7),
   subtotal BIGINT NOT NULL,
   discount BIGINT NOT NULL DEFAULT 0,
+  shipping_fee BIGINT NOT NULL DEFAULT 0,
   total BIGINT NOT NULL,
   voucher_code VARCHAR(64),
   status VARCHAR(32) NOT NULL DEFAULT 'pending_payment',
@@ -93,6 +99,7 @@ CREATE TABLE IF NOT EXISTS kiet_orders (
   article_id VARCHAR(191),
   device_type VARCHAR(32),
   utm_source VARCHAR(191),
+  utm_medium VARCHAR(191),
   utm_campaign VARCHAR(191),
   INDEX idx_kiet_orders_user (user_id),
   INDEX idx_kiet_orders_date (ordered_at),
@@ -123,6 +130,7 @@ CREATE TABLE IF NOT EXISTS kiet_events (
   order_id VARCHAR(40),
   article_id VARCHAR(191),
   utm_source VARCHAR(191),
+  utm_medium VARCHAR(191),
   utm_campaign VARCHAR(191),
   device_type VARCHAR(32),
   region VARCHAR(255),
@@ -140,7 +148,7 @@ FROM kiet_products;
 
 CREATE OR REPLACE VIEW kiet_dashboard_orders_v AS
 SELECT id AS order_id, ordered_at, region, total, status, payment_status,
-       channel, article_id, device_type, utm_source, utm_campaign, latitude, longitude
+       channel, article_id, device_type, utm_source, utm_medium, utm_campaign, latitude, longitude
 FROM kiet_orders;
 
 CREATE OR REPLACE VIEW kiet_dashboard_order_items_v AS
@@ -149,5 +157,5 @@ FROM kiet_order_items;
 
 CREATE OR REPLACE VIEW kiet_dashboard_events_v AS
 SELECT id, event_name, happened_at, product_id, order_id, article_id,
-       utm_source, utm_campaign, device_type, region
+       utm_source, utm_medium, utm_campaign, device_type, region
 FROM kiet_events;

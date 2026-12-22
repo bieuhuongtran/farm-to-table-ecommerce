@@ -268,7 +268,7 @@ try {
   await testCase("promotion landing", "does not show unconfigured sale prices or a fake countdown", async () => {
     const text = await cdp.evaluate("document.body.innerText");
     assert.ok(text.includes("Chưa có chương trình đang hoạt động"));
-    assert.ok(text.includes("không tự tạo giá giảm hay đồng hồ đếm ngược"));
+    assert.equal(await cdp.evaluate("document.querySelectorAll('.countdown').length"), 0);
     return "empty campaign state displayed";
   });
   await cdp.screenshot("promotion-1366x768.png");

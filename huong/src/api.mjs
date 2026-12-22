@@ -28,6 +28,9 @@ async function request(path, { method = "GET", body, csrfToken, signal } = {}) {
 
 export const api = {
   request,
+  shipping: () => request("/api/shipping"),
+  vouchers: () => request("/api/vouchers"),
+  sales: () => request("/api/flash-sales"),
   me: () => request("/api/auth/me"),
   login: (body) => request("/api/auth/login", { method: "POST", body }),
   register: (body) => request("/api/auth/register", { method: "POST", body }),
@@ -40,7 +43,7 @@ export const api = {
   },
   product: (id) => request(`/api/products/${encodeURIComponent(id)}`),
   cart: (csrfToken) => request("/api/cart", { csrfToken }),
-  addCartItem: (productId, quantity, csrfToken) => request("/api/cart/items", { method: "POST", body: { product_id: productId, quantity }, csrfToken }),
+  addCartItem: (productId, quantity, csrfToken, attribution) => request("/api/cart/items", { method: "POST", body: { ...attribution, product_id: productId, quantity }, csrfToken }),
   updateCartItem: (productId, quantity, csrfToken) => request(`/api/cart/items/${encodeURIComponent(productId)}`, { method: "PATCH", body: { quantity }, csrfToken }),
   deleteCartItem: (productId, csrfToken) => request(`/api/cart/items/${encodeURIComponent(productId)}`, { method: "DELETE", csrfToken }),
   validateVoucher: (code, csrfToken) => request("/api/vouchers/validate", { method: "POST", body: { code }, csrfToken }),

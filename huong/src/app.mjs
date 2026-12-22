@@ -7,6 +7,7 @@ const state = {
   user: null,
   csrfToken: "",
   products: [],
+  shipping: [], sales: [], vouchers: [], batches: [],
   catalogStatus: "loading",
   cart: null,
   cartStatus: "idle",
@@ -115,7 +116,7 @@ function categoryEmoji(category = "") {
 function productCard(product, index = 0) {
   const name = e(product.name || "Sản phẩm");
   const location = [product.producer_name, product.region].filter(Boolean).join(" · ");
-  return `<article class="product-card"><a data-link class="product-art art-tone-${index % 4}" href="/san-pham/${encodeURIComponent(product.id)}" aria-label="Xem ${name}"><span class="art-kicker">ẢNH MINH HỌA</span><span class="product-emoji" aria-hidden="true">${categoryEmoji(product.category)}</span><span class="art-ring" aria-hidden="true"></span></a><div class="product-card-copy"><div class="product-meta"><span>${e(product.category || "Danh mục đang cập nhật")}</span><span class="stock-dot ${product.in_stock ? "available" : "unavailable"}">${product.in_stock ? "Còn hàng" : "Hết hàng"}</span></div><h3>${link(`/san-pham/${encodeURIComponent(product.id)}`, name)}</h3>${location ? `<p class="product-origin">${icon("pin", 14)} ${e(location)}</p>` : `<p class="product-origin muted">Thông tin đơn vị cung cấp chưa có</p>`}<div class="product-buy-row"><div><strong>${formatVnd(product.price)}</strong><small>/ ${e(product.unit || "đơn vị")}</small></div><button class="round-add" data-action="add-to-cart" data-product="${e(product.id)}" aria-label="Thêm ${name} vào giỏ" ${product.in_stock ? "" : "disabled"}>+</button></div></div></article>`;
+  return `<article class="product-card"><a data-link class="product-art art-tone-${index % 4}" href="/san-pham/${encodeURIComponent(product.id)}" aria-label="Xem ${name}">${safeExternalUrl(product.image_url)?`<img style="width:100%;height:100%;object-fit:cover" src="${e(product.image_url)}" alt="${e(product.name)}" loading="lazy">`:`<span class="art-kicker">HÌNH MINH HỌA</span><span class="product-emoji" aria-hidden="true">${categoryEmoji(product.category)}</span><span class="art-ring" aria-hidden="true"></span>`}</a><div class="product-card-copy"><div class="product-meta"><span>${e(product.category || "Danh mục đang cập nhật")}</span><span class="stock-dot ${product.in_stock ? "available" : "unavailable"}">${product.in_stock ? "Còn hàng" : "Hết hàng"}</span></div><h3>${link(`/san-pham/${encodeURIComponent(product.id)}`, name)}</h3>${location ? `<p class="product-origin">${icon("pin", 14)} ${e(location)}</p>` : `<p class="product-origin muted">Thông tin đơn vị cung cấp chưa có</p>`}<div class="product-buy-row"><div><strong>${formatVnd(product.price)}</strong><small>/ ${e(product.unit || "đơn vị")}</small></div><button class="round-add" data-action="add-to-cart" data-product="${e(product.id)}" aria-label="Thêm ${name} vào giỏ" ${product.in_stock ? "" : "disabled"}>+</button></div></div></article>`;
 }
 
 function productGrid(products) {
@@ -152,7 +153,7 @@ function productDetailPage(id) {
   if (!p) return `${banner({ eyebrow: "CHI TIẾT SẢN PHẨM", title: "Không tìm thấy sản phẩm", intro: "API không trả về bản ghi cho mã này.", crumbs: ["Sản phẩm", "Chi tiết"] })}<div class="container">${emptyState("Bản ghi không tồn tại", "Không có sản phẩm xác nhận cho đường dẫn này.", link("/san-pham", "Quay lại danh mục", 'class="button button-secondary"'))}</div>`;
   const sourceUrl = safeExternalUrl(p.source_url);
   const source = sourceUrl ? `<a class="text-link" href="${e(sourceUrl)}" target="_blank" rel="noopener noreferrer">Mở nguồn dữ liệu ${icon("arrow", 15)}</a>` : `<span class="muted">Nguồn công khai chưa được khai báo trong API thương mại.</span>`;
-  return `<div class="container product-detail"><div class="breadcrumbs">${link("/", "Trang chủ")}<span>/</span>${link("/san-pham", "Sản phẩm")}<span>/</span><span>${e(p.name)}</span></div><div class="detail-grid"><div class="detail-art art-tone-1"><span class="art-kicker">ẢNH MINH HỌA</span><span class="detail-emoji">${categoryEmoji(p.category)}</span><span class="detail-art-caption">API hiện chưa cung cấp ảnh sản phẩm.</span></div><div class="detail-copy"><span class="eyebrow">${e(p.category || "Danh mục đang cập nhật")}</span><h1>${e(p.name)}</h1><div class="detail-price">${formatVnd(p.price)} <small>/ ${e(p.unit || "đơn vị")}</small></div><p class="detail-description">${e(p.description || "API chưa cung cấp mô tả cho sản phẩm này.")}</p><div class="detail-facts"><div><span>Nhà cung cấp</span><strong>${e(p.producer_name || "Chưa có dữ liệu")}</strong></div><div><span>Khu vực</span><strong>${e(p.region || "Chưa có dữ liệu")}</strong></div><div><span>Tình trạng</span><strong>${p.in_stock ? `Còn hàng · ${e(p.stock_quantity)} ${e(p.unit || "đơn vị")}` : "Hết hàng theo API"}</strong></div><div><span>Nguồn cập nhật</span><strong>${e(p.source_as_of || "Chưa có ngày nguồn")}</strong></div></div><div class="detail-action"><button class="button button-primary" data-action="add-to-cart" data-product="${e(p.id)}" ${p.in_stock ? "" : "disabled"}>${icon("bag", 18)} Thêm vào giỏ</button><span>Không có thông tin lô liên kết trong API thương mại.</span></div><div class="detail-source"><span class="source-label">NGUỒN THÔNG TIN</span>${source}</div></div></div></div>`;
+  return `<div class="container product-detail"><div class="breadcrumbs">${link("/", "Trang chủ")}<span>/</span>${link("/san-pham", "Sản phẩm")}<span>/</span><span>${e(p.name)}</span></div><div class="detail-grid"><div class="detail-art art-tone-1">${safeExternalUrl(p.image_url)?`<img style="width:100%;height:100%;object-fit:cover" src="${e(p.image_url)}" alt="${e(p.name)}" loading="lazy">`:`<span class="art-kicker">HÌNH MINH HỌA</span><span class="detail-emoji">${categoryEmoji(p.category)}</span><span class="detail-art-caption">Chưa có ảnh từ nhà cung cấp.</span>`}</div><div class="detail-copy"><span class="eyebrow">${e(p.category || "Danh mục đang cập nhật")}</span><h1>${e(p.name)}</h1><div class="detail-price">${formatVnd(p.price)} <small>/ ${e(p.unit || "đơn vị")}</small></div><p class="detail-description">${e(p.description || "API chưa cung cấp mô tả cho sản phẩm này.")}</p><div class="detail-facts"><div><span>Nhà cung cấp</span><strong>${e(p.producer_name || "Chưa có dữ liệu")}</strong></div><div><span>Khu vực</span><strong>${e(p.region || "Chưa có dữ liệu")}</strong></div><div><span>Tình trạng</span><strong>${p.in_stock ? `Còn hàng · ${e(p.stock_quantity)} ${e(p.unit || "đơn vị")}` : "Hết hàng theo API"}</strong></div><div><span>Nguồn cập nhật</span><strong>${e(p.source_as_of || "Chưa có ngày nguồn")}</strong></div></div><div class="detail-action"><button class="button button-primary" data-action="add-to-cart" data-product="${e(p.id)}" ${p.in_stock ? "" : "disabled"}>${icon("bag", 18)} Thêm vào giỏ</button><span>${state.batches.filter(b=>b.kiet_id===p.id).map(b=>link("/truy-xuat/"+encodeURIComponent(b.id),e(b.id))).join(" · ") || "Chưa có lô liên kết."}</span></div><div class="detail-source"><span class="source-label">NGUỒN THÔNG TIN</span>${source}</div></div></div></div>`;
 }
 
 function cartPage() {
@@ -171,7 +172,7 @@ function checkoutPage() {
   if (state.cartError) return `${banner({ eyebrow: "THANH TOÁN", title: "Thông tin nhận hàng", intro: "Không thể kiểm tra giỏ hàng.", crumbs: ["Giỏ hàng", "Thanh toán"] })}<div class="container">${errorState(state.cartError, "retry-cart")}</div>`;
   if (!state.cart?.items?.length) return `${banner({ eyebrow: "THANH TOÁN", title: "Thông tin nhận hàng", intro: "Giỏ hàng hiện không có sản phẩm.", crumbs: ["Giỏ hàng", "Thanh toán"] })}<div class="container">${emptyState("Chưa có sản phẩm để thanh toán", "Thêm sản phẩm được API cung cấp trước khi tạo đơn.", link("/san-pham", "Quay lại danh mục", 'class="button button-secondary"'))}</div>`;
   const cart = state.cart;
-  return `${banner({ eyebrow: "THANH TOÁN AN TOÀN", title: "Giao hàng đến bạn", intro: "Đơn được tạo qua API Kiệt; địa chỉ và tồn kho được backend kiểm tra.", crumbs: ["Giỏ hàng", "Thanh toán"] })}<section class="container checkout-layout"><form class="checkout-form" data-form="checkout"><div class="form-card"><span class="eyebrow">01 / NGƯỜI NHẬN</span><h2>Thông tin giao hàng</h2><div class="form-grid"><label>Họ và tên<input name="recipient_name" value="${e(state.user.full_name)}" autocomplete="name" required maxlength="160"></label><label>Số điện thoại<input name="phone" autocomplete="tel" inputmode="tel" required></label><label class="form-full">Địa chỉ nhận hàng<input name="address" autocomplete="street-address" required></label><label>Khu vực<input name="region" autocomplete="address-level1" placeholder="Ví dụ: Hà Nội"></label></div></div><div class="form-card"><span class="eyebrow">02 / THANH TOÁN</span><h2>Sandbox nội bộ</h2><div class="sandbox-note">${icon("shield", 20)}<p>Hệ thống hiện chỉ hỗ trợ mô phỏng nội bộ. Không có cổng thanh toán bên ngoài và không thu tiền thật.</p></div><button class="button button-primary button-wide" type="submit" ${state.busy ? "disabled" : ""}>${state.busy ? "Đang tạo đơn…" : `Tạo đơn và mở Sandbox ${icon("arrow", 17)}`}</button></div></form><aside class="cart-summary checkout-summary"><span class="eyebrow">TÓM TẮT</span><h2>Sản phẩm của bạn</h2><div class="checkout-items">${cart.items.map((item) => `<div><span>${e(item.product.name)} <small>× ${item.quantity}</small></span><strong>${formatVnd(item.line_total)}</strong></div>`).join("")}</div><div class="summary-row"><span>Tạm tính</span><strong>${formatVnd(cart.subtotal)}</strong></div>${state.voucher ? `<div class="summary-row discount"><span>Voucher ${e(state.voucher.code)}</span><strong>−${formatVnd(state.voucher.discount)}</strong></div>` : ""}<div class="summary-total"><span>Tổng dự kiến</span><strong>${formatVnd(state.voucher?.total ?? cart.subtotal)}</strong></div><p class="summary-footnote">Phí giao hàng sẽ do backend xử lý nếu được hỗ trợ. Giá cuối cùng được trả về sau khi tạo đơn.</p></aside></section>`;
+  return `${banner({ eyebrow: "THANH TOÁN AN TOÀN", title: "Giao hàng đến bạn", intro: "Chọn khu vực để xem phí giao hàng trước khi đặt đơn.", crumbs: ["Giỏ hàng", "Thanh toán"] })}<section class="container checkout-layout"><form class="checkout-form" data-form="checkout"><div class="form-card"><span class="eyebrow">01 / NGƯỜI NHẬN</span><h2>Thông tin giao hàng</h2><div class="form-grid"><label>Họ và tên<input name="recipient_name" value="${e(state.user.full_name)}" autocomplete="name" required maxlength="160"></label><label>Số điện thoại<input name="phone" autocomplete="tel" inputmode="tel" required></label><label class="form-full">Địa chỉ nhận hàng<input name="address" autocomplete="street-address" required></label><label>Khu vực<select name="region" required><option value="">Chọn khu vực</option>${state.shipping.map(r=>`<option value="${e(r.region)}">${e(r.region)}</option>`).join("")}</select><input type="hidden" name="expected_total"></label></div></div><div class="form-card"><span class="eyebrow">02 / THANH TOÁN</span><h2>Sandbox nội bộ</h2><div class="sandbox-note">${icon("shield", 20)}<p>Hệ thống hiện chỉ hỗ trợ mô phỏng nội bộ. Không có cổng thanh toán bên ngoài và không thu tiền thật.</p></div><button class="button button-primary button-wide" type="submit" disabled id="submit-checkout">${state.busy ? "Đang tạo đơn…" : `Tạo đơn và mở Sandbox ${icon("arrow", 17)}`}</button></div></form><aside class="cart-summary checkout-summary"><span class="eyebrow">TÓM TẮT</span><h2>Sản phẩm của bạn</h2><div class="checkout-items">${cart.items.map((item) => `<div><span>${e(item.product.name)} <small>× ${item.quantity}</small></span><strong>${formatVnd(item.line_total)}</strong></div>`).join("")}</div><div class="summary-row"><span>Tạm tính</span><strong>${formatVnd(cart.subtotal)}</strong></div>${state.voucher ? `<div class="summary-row discount"><span>Voucher ${e(state.voucher.code)}</span><strong>−${formatVnd(state.voucher.discount)}</strong></div>` : ""}<div class="summary-row"><span>Phí giao hàng</span><strong id="delivery-fee">—</strong></div><div class="summary-total"><span>Tổng thanh toán</span><strong id="order-total">—</strong></div><p class="summary-footnote">${state.shipping.length?"Chọn khu vực nhận hàng để tính phí.":"Chưa có biểu phí giao hàng. Vui lòng thử lại sau."}</p></aside></section>`;
 }
 
 function checkoutResult() {
@@ -188,11 +189,11 @@ function authPage(register = false) {
 
 function ordersPage() {
   if (!state.user) return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Đăng nhập để xem trạng thái các đơn do tài khoản tạo.", crumbs: ["Đơn hàng"] })}<div class="container">${emptyState("Đăng nhập để theo dõi đơn", "API chỉ trả về đơn hàng thuộc tài khoản hiện tại.", link("/dang-nhap?next=%2Fdon-hang", "Đăng nhập", 'class="button button-primary"'))}</div>`;
-  if (state.ordersStatus === "loading") return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Đang yêu cầu danh sách từ API Kiệt.", crumbs: ["Đơn hàng"] })}<div class="container">${loading()}</div>`;
+  if (state.ordersStatus === "loading") return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Đang yêu cầu danh sách từ hệ thống.", crumbs: ["Đơn hàng"] })}<div class="container">${loading()}</div>`;
   if (state.ordersError) return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Không thể tải trạng thái.", crumbs: ["Đơn hàng"] })}<div class="container">${errorState(state.ordersError, "retry-orders")}</div>`;
   if (!state.orders.length) return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Đơn phát sinh từ thao tác mua thực tế sẽ xuất hiện tại đây.", crumbs: ["Đơn hàng"] })}<div class="container">${emptyState("Chưa có đơn hàng", "Hệ thống chưa trả về đơn nào cho tài khoản này.", link("/san-pham", "Khám phá sản phẩm", 'class="button button-primary"'))}</div>`;
   const statusLabels = { pending_payment: "Chờ thanh toán", payment_failed: "Thanh toán thất bại", processing: "Đang xử lý", shipping: "Đang giao", completed: "Hoàn tất", cancelled: "Đã hủy" };
-  return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Trạng thái lấy trực tiếp từ API Kiệt.", crumbs: ["Đơn hàng"] })}<section class="container order-list">${state.orders.map((order) => `<article class="order-card"><div class="order-card-head"><div><span class="eyebrow">MÃ ĐƠN</span><h2>${e(order.id)}</h2></div><span class="status-pill status-${e(order.status)}">${e(statusLabels[order.status] || order.status)}</span></div><div class="order-card-meta"><span>${e(new Date(order.ordered_at).toLocaleString("vi-VN"))}</span><span>${order.items?.length ?? ""} ${order.items?.length ? "sản phẩm" : ""}</span><strong>${formatVnd(order.total)}</strong></div><div class="order-card-foot"><span>Thanh toán: ${e(order.payment_status || "chưa cập nhật")}</span><button class="text-link" data-action="order-detail" data-order="${e(order.id)}">Xem chi tiết ${icon("arrow", 15)}</button></div>${state.orderDetails?.[order.id] ? `<div class="order-details">${(state.orderDetails[order.id].items || []).map((item) => `<div><span>${e(item.product_name)} × ${item.quantity}</span><strong>${formatVnd(item.line_total)}</strong></div>`).join("") || `<p>API chưa trả về chi tiết sản phẩm.</p>`}${order.payment_status !== "paid" && order.payment_reference ? `<button class="button button-secondary" data-action="resume-payment" data-reference="${e(order.payment_reference)}" data-order="${e(order.id)}">Mở Sandbox</button>` : ""}</div>` : ""}</article>`).join("")}</section>`;
+  return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Trạng thái lấy trực tiếp từ hệ thống.", crumbs: ["Đơn hàng"] })}<section class="container order-list">${state.orders.map((order) => `<article class="order-card"><div class="order-card-head"><div><span class="eyebrow">MÃ ĐƠN</span><h2>${e(order.id)}</h2></div><span class="status-pill status-${e(order.status)}">${e(statusLabels[order.status] || order.status)}</span></div><div class="order-card-meta"><span>${e(new Date(order.ordered_at).toLocaleString("vi-VN"))}</span><span>${order.items?.length ?? ""} ${order.items?.length ? "sản phẩm" : ""}</span><strong>${formatVnd(order.total)}</strong></div><div class="order-card-foot"><span>Thanh toán: ${e(order.payment_status || "chưa cập nhật")}</span><button class="text-link" data-action="order-detail" data-order="${e(order.id)}">Xem chi tiết ${icon("arrow", 15)}</button></div>${state.orderDetails?.[order.id] ? `<div class="order-details">${(state.orderDetails[order.id].items || []).map((item) => `<div><span>${e(item.product_name)} × ${item.quantity}</span><strong>${formatVnd(item.line_total)}</strong></div>`).join("") || `<p>API chưa trả về chi tiết sản phẩm.</p>`}${order.payment_status !== "paid" && ["pending_payment","payment_failed"].includes(order.status) ? `<button class="button button-secondary" data-action="resume-payment" data-order="${e(order.id)}">Mở Sandbox</button>` : ""}</div>` : ""}</article>`).join("")}</section>`;
 }
 
 function articleCard(article, index = 0) {
@@ -213,13 +214,13 @@ function articlePage(article) {
 }
 
 function promoPage() {
-  const featured = state.catalogStatus === "ready" ? state.products.slice(0, 3) : [];
+  const featured = state.sales.length ? state.sales : state.products.slice(0,3);
   const currentProducts = state.catalogStatus === "loading" ? loading("Đang kiểm tra danh mục…") : state.catalogStatus === "error" ? errorState(state.catalogError) : featured.length ? productGrid(featured) : emptyState("Chưa có sản phẩm để giới thiệu", "Danh mục API hiện chưa có bản ghi.");
-  return `<section class="promo-hero"><div class="container promo-hero-inner"><div><span class="eyebrow">ƯU ĐÃI • THEO MÙA • CÓ XÁC NHẬN</span><h1>Mỗi mùa mới,<br><em>một điều hay.</em></h1><p>Chương trình chỉ được hiển thị sau khi backend cung cấp chính sách và mã ưu đãi có hiệu lực.</p><div class="promo-actions">${link("/san-pham", "Khám phá danh mục", 'class="button button-light"')}<button class="button button-outline-light" data-action="share-promo">Chia sẻ trang này ${icon("arrow", 16)}</button></div></div><div class="promo-sun-art"><span class="promo-sun">${icon("spark", 58)}</span><span class="promo-leaf promo-leaf-a">✳</span><span class="promo-leaf promo-leaf-b">✳</span><small>MINH BẠCH<br>TRONG TỪNG ƯU ĐÃI</small></div></div></section><section class="container promo-status"><div class="promo-status-card"><span class="promo-status-icon">${icon("clock", 24)}</span><div><span class="eyebrow">FLASH SALE</span><h2>Chưa có chương trình đang hoạt động</h2><p>API hiện chưa cung cấp danh sách sản phẩm Flash Sale hoặc thời gian áp dụng. Mùa Lành sẽ không tự tạo giá giảm hay đồng hồ đếm ngược.</p></div></div><div class="promo-voucher-card"><span class="eyebrow">VOUCHER</span><h2>Mã ưu đãi được xác thực khi thanh toán</h2><p>Nhập mã tại giỏ hàng để backend kiểm tra mức giảm, điều kiện đơn và thời hạn.</p>${link("/gio-hang", "Đi tới giỏ hàng", 'class="text-link"')}</div></section><section class="section container promo-products"><div class="section-heading"><div><span class="eyebrow">SẢN PHẨM TỪ API</span><h2>Danh mục hiện có</h2><p>Giá đang hiển thị là giá API, không gắn nhãn khuyến mại.</p></div></div>${currentProducts}</section>`;
+  return `<section class="promo-hero"><div class="container promo-hero-inner"><div><span class="eyebrow">ƯU ĐÃI • THEO MÙA • CÓ XÁC NHẬN</span><h1>Mỗi mùa mới,<br><em>một điều hay.</em></h1><p>Chương trình chỉ được hiển thị sau khi backend cung cấp chính sách và mã ưu đãi có hiệu lực.</p><div class="promo-actions">${link("/san-pham", "Khám phá danh mục", 'class="button button-light"')}<button class="button button-outline-light" data-action="share-promo">Chia sẻ trang này ${icon("arrow", 16)}</button></div></div><div class="promo-sun-art"><span class="promo-sun">${icon("spark", 58)}</span><span class="promo-leaf promo-leaf-a">✳</span><span class="promo-leaf promo-leaf-b">✳</span><small>MINH BẠCH<br>TRONG TỪNG ƯU ĐÃI</small></div></div></section><section class="container promo-status"><div class="promo-status-card"><span class="promo-status-icon">${icon("clock", 24)}</span><div><span class="eyebrow">FLASH SALE</span><h2>${state.salesError?"Không tải được ưu đãi":state.sales.length?"Đang giảm giá":"Chưa có chương trình đang hoạt động"}</h2>${state.sales.map(p=>`<p>${e(p.name)} · ${formatVnd(p.price)} · đến ${new Date(p.sale_ends_at).toLocaleString("vi-VN")}</p>`).join("")}</div></div><div class="promo-voucher-card"><span class="eyebrow">VOUCHER</span><h2>Mã ưu đãi được xác thực khi thanh toán</h2><p>${state.vouchersError?"Không tải được voucher":state.vouchers.map(v=>e(v.code)+" · giảm "+(v.discount_type==="percent"?v.discount_value+"%":formatVnd(v.discount_value))+" · từ "+formatVnd(v.minimum_order)).join("<br>") || "Chưa có mã khả dụng."}</p>${link("/gio-hang", "Đi tới giỏ hàng", 'class="text-link"')}</div></section><section class="section container promo-products"><div class="section-heading"><div><span class="eyebrow">SẢN PHẨM TỪ API</span><h2>Danh mục hiện có</h2><p>Giá được kiểm tra lại khi bạn đặt hàng.</p></div></div>${currentProducts}</section>`;
 }
 
 function tracePage(id = "") {
-  if (!id) return `${banner({ eyebrow: "QR TRUY XUẤT", title: "Theo dấu hành trình<br><em>có bản ghi.</em>", intro: "Nhập mã lô do nhà cung cấp hoặc hệ thống cấp. Mùa Lành không tự tạo mã lô.", crumbs: ["Truy xuất"] })}<section class="container trace-lookup"><form data-form="trace" class="trace-search"><label for="batch-id">Mã lô trên nhãn sản phẩm</label><div><input id="batch-id" name="batch_id" placeholder="Nhập mã lô" required><button class="button button-primary" type="submit">Tra cứu ${icon("search", 17)}</button></div><small>Chỉ mã có trong API truy xuất Khoa mới hiển thị thông tin.</small></form><div class="trace-explainer"><span class="state-symbol">${icon("shield", 27)}</span><h2>Trang này kiểm tra bản ghi thật</h2><p>Nếu API chưa có lô hoặc nhật ký, hệ thống sẽ hiển thị trạng thái chưa có dữ liệu. Thông tin sản phẩm OCOP không tự chứng minh chứng nhận hữu cơ.</p></div></section>`;
+  if (!id) return `${banner({ eyebrow: "QR TRUY XUẤT", title: "Theo dấu hành trình<br><em>có bản ghi.</em>", intro: "Nhập mã lô do nhà cung cấp hoặc hệ thống cấp. Mùa Lành không tự tạo mã lô.", crumbs: ["Truy xuất"] })}<section class="container trace-lookup"><p><a class="text-link" href="https://ngdangkhoa0605-web.github.io/farm-trace/">Xem danh mục OCOP Sơn La và tải QR sản phẩm ↗</a></p><form data-form="trace" class="trace-search"><label for="batch-id">Mã lô trên nhãn sản phẩm</label><div><input id="batch-id" name="batch_id" placeholder="Nhập mã lô" required><button class="button button-primary" type="submit">Tra cứu ${icon("search", 17)}</button></div><small>Chỉ mã có trong API truy xuất Khoa mới hiển thị thông tin.</small></form><div class="trace-explainer"><span class="state-symbol">${icon("shield", 27)}</span><h2>Trang này kiểm tra bản ghi thật</h2><p>Nếu API chưa có lô hoặc nhật ký, hệ thống sẽ hiển thị trạng thái chưa có dữ liệu. Thông tin sản phẩm OCOP không tự chứng minh chứng nhận hữu cơ.</p></div></section>`;
   const result = state.traceResult;
   const busy = state.traceLoading;
   if (busy) return `${banner({ eyebrow: "ĐANG KIỂM TRA MÃ LÔ", title: "Đang tìm bản ghi…", intro: `Mã tra cứu: ${e(id)}`, crumbs: ["Truy xuất", id] })}<div class="container">${loading("Đang yêu cầu danh sách lô từ API Khoa…")}</div>`;
@@ -333,10 +334,14 @@ function updateCartFromResponse(response) {
   state.cart = response;
   state.cartStatus = "ready";
   state.voucher = null;
+  state.voucherCode = "";
 }
 
 async function refreshSession() {
   const data = await api.me();
+  state.voucher = null;
+  state.voucherCode = "";
+  state.orderDetails = {};
   state.user = data.user;
   state.csrfToken = data.csrf_token;
   state.cartStatus = "idle";
@@ -348,7 +353,7 @@ async function addToCart(productId) {
   const button = document.querySelector(`[data-action="add-to-cart"][data-product="${CSS.escape(String(productId))}"]`);
   if (button) button.disabled = true;
   try {
-    const cart = await api.addCartItem(productId, 1, state.csrfToken);
+    const cart = await api.addCartItem(productId, 1, state.csrfToken, state.attribution);
     updateCartFromResponse(cart);
     await render();
     setNotice("Đã thêm vào giỏ hàng.");
@@ -377,6 +382,7 @@ async function handleSubmit(form, event) {
     if (batchId) navigate(`/truy-xuat/${encodeURIComponent(batchId)}`);
     return;
   }
+  if (state.busy) return;
   state.busy = true;
   let successMessage = "";
   await render();
@@ -399,13 +405,18 @@ async function handleSubmit(form, event) {
         address: String(data.get("address") || "").trim(),
         region: String(data.get("region") || "").trim() || null,
         device_type: deviceType(),
-        channel: "web",
+        channel: state.attribution.utm_source || "web",
+        utm_medium: state.attribution.utm_medium,
+        expected_total: Number(data.get("expected_total")),
         utm_source: state.attribution.utm_source,
         utm_campaign: state.attribution.utm_campaign,
       };
-      if (state.voucherCode) orderPayload.voucher_code = state.voucherCode;
+      if (state.voucher) orderPayload.voucher_code = state.voucher.code;
       const created = await api.createOrder(orderPayload, state.csrfToken);
       state.payment = { order: created.order, session: null, confirmation: null };
+      state.voucher = null;
+      state.voucherCode = "";
+      state.ordersStatus = "";
       state.cart = { items: [], subtotal: 0 };
       state.cartStatus = "ready";
       try { state.payment.session = await api.sandboxSession(created.order.id, state.csrfToken); }
@@ -422,6 +433,16 @@ async function handleSubmit(form, event) {
   await render();
   if (successMessage) setNotice(successMessage);
 }
+
+app.addEventListener("change", event=>{
+  if(!event.target.matches('select[name="region"]')) return;
+  const rate=state.shipping.find(item=>item.region===event.target.value);
+  const total=rate ? (state.voucher?.total ?? state.cart.subtotal)+rate.fee : null;
+  document.querySelector("#delivery-fee").textContent=rate?formatVnd(rate.fee):"—";
+  document.querySelector("#order-total").textContent=rate?formatVnd(total):"—";
+  event.target.form.elements.expected_total.value=total ?? "";
+  document.querySelector("#submit-checkout").disabled=!rate || state.busy;
+});
 
 app.addEventListener("click", async (event) => {
   const routeLink = event.target.closest("a[data-link]");
@@ -475,7 +496,15 @@ app.addEventListener("click", async (event) => {
   if (action === "resume-payment") {
     const order = await api.order(button.dataset.order).catch((error) => { setNotice(error.message, "error"); return null; });
     if (!order) return;
-    state.payment = { order: order.order, session: { reference: button.dataset.reference }, confirmation: null };
+    button.disabled = true;
+    try {
+      const session = await api.sandboxSession(order.order.id, state.csrfToken);
+      state.payment = { order: order.order, session, confirmation: null };
+    } catch (error) {
+      button.disabled = false;
+      setNotice(error.message, "error");
+      return;
+    }
     navigate("/thanh-toan", { preservePayment: true });
   }
   if (action === "trace-again") { state.traceResult = null; state.traceError = null; navigate("/truy-xuat"); }
@@ -534,7 +563,12 @@ async function start() {
   state.attribution = readAttribution(location.search, persisted);
   try { sessionStorage.setItem("huong-attribution", JSON.stringify(state.attribution)); } catch { /* Storage may be disabled. */ }
   try { await refreshSession(); } catch { state.user = null; state.csrfToken = ""; }
-  await loadCatalog();
+  await Promise.all([loadCatalog(), ...[
+    ["sales",api.sales], ["vouchers",api.vouchers], ["shipping",api.shipping], ["batches",api.khoaBatches]
+  ].map(async ([key,load])=>{
+    try { state[key]=(await load()).items; }
+    catch { state[key+"Error"]=true; }
+  })]);
   await render();
   routeSideEffects();
   track("page_view", { article_id: path().startsWith("/blog/") ? path().split("/").at(-1) : undefined });

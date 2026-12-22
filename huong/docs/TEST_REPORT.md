@@ -1,3 +1,5 @@
+> Báo cáo trước khi tích hợp. Xem [kết quả hiện tại](../../docs/TEAM_HANDOFF.md).
+
 # Frontend and integration test report
 
 Date: 2026-12-21

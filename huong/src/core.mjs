@@ -19,7 +19,7 @@ export function readAttribution(search, existing = {}) {
 export function eventPayload(eventName, context = {}) {
   if (!BROWSER_EVENTS.has(eventName)) return null;
   const payload = { event_name: eventName };
-  for (const key of ["product_id", "article_id", "utm_source", "utm_campaign", "device_type", "region"]) {
+  for (const key of ["product_id", "article_id", "utm_source", "utm_medium", "utm_campaign", "device_type", "region"]) {
     if (context[key] !== undefined && context[key] !== null && context[key] !== "") payload[key] = context[key];
   }
   return payload;

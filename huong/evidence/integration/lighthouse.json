@@ -1,0 +1,12 @@
+{
+  "url": "http://127.0.0.1:4173/",
+  "version": "13.9.1",
+  "formFactor": "mobile",
+  "scores": {
+    "performance": 0.96,
+    "accessibility": 1,
+    "best-practices": 0.96,
+    "seo": 1,
+    "agentic-browsing": 0.5
+  }
+}

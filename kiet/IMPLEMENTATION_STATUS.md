@@ -1,3 +1,5 @@
+> Báo cáo trước khi tích hợp. Xem [kết quả hiện tại](../docs/TEAM_HANDOFF.md).
+
 # Trạng thái bàn giao phần Kiệt
 
 | Hạng mục được phân công | Phần đã chuẩn bị | Điều kiện/giới hạn còn lại |
