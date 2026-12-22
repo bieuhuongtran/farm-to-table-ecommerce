@@ -45,7 +45,15 @@ elif DB_ENGINE == "mysql":
     missing = [name for name in required if not os.getenv(name)]
     if missing:
         raise RuntimeError("Thiếu cấu hình MySQL: " + ", ".join(missing))
+    import ssl
     from sqlalchemy.engine import URL
+    app.config["SQLALCHEMY_ENGINE_OPTIONS"].update(
+        pool_size=2, max_overflow=0, pool_timeout=10, pool_recycle=240)
+    if os.getenv("DB_TLS") == "1":
+        context = ssl.create_default_context(cafile=os.getenv("DB_CA_FILE") or None)
+        app.config["SQLALCHEMY_ENGINE_OPTIONS"]["connect_args"] = {
+            "ssl": context, "connect_timeout": 12, "read_timeout": 25}
+
     app.config["SQLALCHEMY_DATABASE_URI"] = URL.create(
         "mysql+pymysql", username=os.environ["DB_USER"], password=os.environ["DB_PASSWORD"],
         host=os.environ["DB_HOST"], port=int(os.getenv("DB_PORT", "3306")),

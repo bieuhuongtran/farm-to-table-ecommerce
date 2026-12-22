@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
+<body data-api-root="{{ request.script_root }}">
 <header class="topbar"><a class="brand" href="/">🌱 <span>Farm<span class="brand-light">Trace</span></span></a><nav><a href="#batches">Truy xuất lô hàng</a><a href="#analytics">Dashboard</a><span class="demo-pill">DỮ LIỆU MÔ PHỎNG</span></nav></header>
 <main>
   <section class="hero"><div><div class="eyebrow">NÔNG SẢN MINH BẠCH · MVP</div><h1>Từ nông trại<br><em>đến bàn ăn.</em></h1><p>Tra cứu hành trình của từng lô hàng. Khám phá dữ liệu vận hành qua những chỉ số minh bạch, dễ hiểu.</p><a href="#batches" class="button primary">Khám phá lô hàng <span>↓</span></a></div><div class="hero-art"><div class="sun"></div><div class="hill hill-back"></div><div class="hill hill-front"></div><div class="plant plant-one">🌿</div><div class="plant plant-two">🌱</div><div class="art-caption">TRỒNG CÓ NHẬT KÝ · TRUY XUẤT CÓ NGUỒN</div></div></section>
