@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: mua-lanh-khoa
+    runtime: docker
+    plan: free
+    region: singapore
+    repo: https://github.com/bieuhuongtran/farm-to-table-ecommerce
+    branch: khoa
+    autoDeployTrigger: off
+    healthCheckPath: /healthz
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: KHOA_ADMIN_TOKEN
+        generateValue: true
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: DB_NAME
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false

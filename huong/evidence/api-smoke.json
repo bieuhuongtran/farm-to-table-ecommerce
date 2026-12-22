@@ -1,0 +1,96 @@
+{
+  "generatedAt": "2026-12-21T09:32:30.001Z",
+  "baseUrl": "http://127.0.0.1:4173",
+  "results": [
+    {
+      "name": "Kiet health",
+      "expected": "GET /api/health returns 200 and identifies SQLite commerce API",
+      "actual": "HTTP 200; status ok; database sqlite",
+      "status": "PASS"
+    },
+    {
+      "name": "Kiet integration contract",
+      "expected": "GET /api/integrations/khoa/contract returns server event policy",
+      "actual": "HTTP 200; events include page_view, product_view, add_to_cart, begin_checkout, click_share, purchase; browser purchase rejected by policy",
+      "status": "PASS"
+    },
+    {
+      "name": "Kiet product catalog",
+      "expected": "GET /api/products returns live catalog state",
+      "actual": "HTTP 200; 0 products",
+      "status": "PASS"
+    },
+    {
+      "name": "Guest session guard",
+      "expected": "GET /api/auth/me without a session",
+      "actual": "HTTP 401",
+      "status": "PASS"
+    },
+    {
+      "name": "Guest cart guard",
+      "expected": "GET /api/cart without a session",
+      "actual": "HTTP 401",
+      "status": "PASS"
+    },
+    {
+      "name": "Khoa health",
+      "expected": "GET /khoa/api/health returns source-backed state",
+      "actual": "HTTP 200; 5 products, 0 batches, 0 events",
+      "status": "PASS"
+    },
+    {
+      "name": "Khoa public products",
+      "expected": "GET /khoa/api/products returns public source data",
+      "actual": "HTTP 200; 5 products; source is Son La OCOP open-data portal snapshot",
+      "status": "PASS"
+    },
+    {
+      "name": "Khoa batch listing",
+      "expected": "GET /khoa/api/batches returns traceability records",
+      "actual": "HTTP 200; 0 batches",
+      "status": "PASS"
+    },
+    {
+      "name": "Unknown QR endpoint",
+      "expected": "GET /khoa/api/batches/TEST-NO-SUCH-BATCH/qr.svg",
+      "actual": "HTTP 404, no QR generated",
+      "status": "PASS"
+    },
+    {
+      "name": "Registration/session",
+      "expected": "POST /api/auth/register, then GET /api/auth/me",
+      "actual": "HTTP 201; session cookie set; /me HTTP 200 with user and CSRF token; temporary user removed after test",
+      "status": "PASS"
+    },
+    {
+      "name": "CSRF rejection",
+      "expected": "POST /api/cart/items without X-CSRF-Token while authenticated",
+      "actual": "HTTP 403",
+      "status": "PASS"
+    },
+    {
+      "name": "CSRF acceptance path",
+      "expected": "POST /api/cart/items with valid token and nonexistent product ID",
+      "actual": "HTTP 404 from product validation; request passed CSRF; no cart row or product mutation",
+      "status": "PASS"
+    },
+    {
+      "name": "Browser purchase guard",
+      "expected": "POST /api/events with event_name=purchase and valid session/CSRF",
+      "actual": "HTTP 400; backend rejects browser purchase",
+      "status": "PASS"
+    },
+    {
+      "name": "Logout/session cleared",
+      "expected": "POST /api/auth/logout with valid CSRF, then GET /api/auth/me",
+      "actual": "logout HTTP 200; /me HTTP 401",
+      "status": "PASS"
+    },
+    {
+      "name": "Login/session restore",
+      "expected": "POST /api/auth/login, then GET /api/auth/me",
+      "actual": "HTTP 200; session cookie and CSRF token returned",
+      "status": "PASS"
+    }
+  ]
+}

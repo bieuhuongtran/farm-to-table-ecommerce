@@ -4,6 +4,14 @@ from __future__ import annotations
 import os
 import secrets
 import csv
+import re
+from urllib.parse import urlsplit
+from decimal import Decimal
+from flask.json.provider import DefaultJSONProvider
+if __package__:
+    from .commerce import commerce_dashboard
+else:
+    from commerce import commerce_dashboard
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 from pathlib import Path
@@ -22,7 +30,26 @@ DATABASE_URL = os.getenv("DATABASE_URL", "")
 DB_PATH = Path(os.getenv("DATABASE_PATH", ROOT / "data" / "farm_traceability.sqlite3"))
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://127.0.0.1:5000").rstrip("/")
 ADMIN_TOKEN = os.getenv("KHOA_ADMIN_TOKEN", "")
+KIET = DB_ENGINE == "mysql" and os.getenv("DASHBOARD_SOURCE", "local") == "kiet"
+base = urlsplit(PUBLIC_BASE_URL)
+if not base.hostname or base.username or base.password or base.query or base.fragment or (
+    base.scheme != "https" and not (base.scheme == "http" and base.hostname in {"127.0.0.1", "localhost"})
+):
+    raise ValueError("PUBLIC_BASE_URL cần HTTPS hoặc localhost.")
+
+
+class ApiJSON(DefaultJSONProvider):
+    @staticmethod
+    def default(value):
+        if isinstance(value, date):
+            return value.isoformat()
+        if isinstance(value, Decimal):
+            return int(value) if value == value.to_integral_value() else float(value)
+        return DefaultJSONProvider.default(value)
+
+
 app = Flask(__name__)
+app.json = ApiJSON(app)
 app.config["JSON_SORT_KEYS"] = False
 DB_READY = False
 
@@ -193,16 +220,21 @@ def initialize_database():
         for statement in schema.split(";"):
             if statement.strip():
                 con.execute(statement)
-        # These are the only catalog records bundled with this MVP: public rows
-        # displayed by Son La's official open-data portal. Sales/batches stay empty.
-        if con.execute("SELECT COUNT(*) FROM khoa_products").fetchone()[0] == 0:
-            source_file = ROOT / "data" / "ocop_sonla_public.csv"
-            with source_file.open(encoding="utf-8-sig", newline="") as handle:
-                records = list(csv.DictReader(handle))
+        with (ROOT / "data/ocop_sonla_public.csv").open(encoding="utf-8-sig", newline="") as handle:
+            records = list(csv.DictReader(handle))
+        existing_ids = {r[0] for r in con.execute("SELECT id FROM khoa_products").fetchall()}
+        additions = [(r["id"], r["name"], r["address"], r["producer"], r["source_url"],
+                      r["source_as_of"], current_db_time()) for r in records if r["id"] not in existing_ids]
+        if additions:
             con.executemany("""INSERT INTO khoa_products
-                (id,name,category,price,unit,region,producer_name,source_url,source_as_of,imported_at)
-                VALUES(?,?,NULL,NULL,NULL,?,?,?, ?,?)""",
-                [(row["id"],row["name"],row["address"],row["producer"],SOURCE_OCOP,row["source_as_of"],current_db_time()) for row in records])
+                (id,name,region,producer_name,source_url,source_as_of,imported_at)
+                VALUES(?,?,?,?,?,?,?)""", additions)
+        legacy_ids = {r[0] for r in con.execute("SELECT id FROM khoa_products WHERE source_url=?", (SOURCE_OCOP,)).fetchall()}
+        for r in records:
+            if r["id"] in legacy_ids:
+                con.execute("UPDATE khoa_products SET source_url=? WHERE id=? AND source_url=?",
+                            (r["source_url"], r["id"], SOURCE_OCOP))
+
 
 @app.before_request
 def ensure_database():
@@ -244,7 +276,7 @@ def home():
 
 @app.get("/trace/<batch_id>")
 def trace(batch_id):
-    batch = db().execute("""SELECT b.*,p.name product_name,p.category,p.unit FROM khoa_batches b
+    batch = db().execute("""SELECT b.*,p.name product_name,p.category,p.unit,p.source_url FROM khoa_batches b
         JOIN khoa_products p ON p.id=b.product_id WHERE b.id=?""", (batch_id,)).fetchone()
     if not batch:
         abort(404)
@@ -254,7 +286,9 @@ def trace(batch_id):
 
 @app.get("/api/batches/<batch_id>/qr.svg")
 def qr(batch_id):
-    if not db().execute("SELECT 1 FROM khoa_batches WHERE id=?", (batch_id,)).fetchone():
+    if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}", batch_id):
+        abort(404)
+    if not db().execute("SELECT 1 FROM khoa_batches WHERE id=? AND TRIM(reference_note)<>''", (batch_id,)).fetchone():
         abort(404)
     image = qrcode.make(f"{PUBLIC_BASE_URL}/trace/{batch_id}", image_factory=SvgPathImage)
     stream = BytesIO()
@@ -263,9 +297,55 @@ def qr(batch_id):
     return send_file(stream, mimetype="image/svg+xml", download_name=f"{batch_id}.svg")
 
 
+@app.post("/api/product-mappings")
+@admin_required
+def map_product():
+    if not KIET:
+        abort(503)
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict) or type(data.get("kiet_id")) is not int or not all(
+        isinstance(data.get(k), str) and data[k].strip() for k in ("product_id","sku","reference_note")
+    ):
+        return jsonify(error="Cần ID hai hệ thống, SKU và nguồn đối chiếu."), 400
+    con = db()
+    pair = con.execute("""SELECT p.id,k.sku FROM khoa_products p CROSS JOIN kiet_dashboard_products_v k
+        WHERE p.id=? AND k.product_id=?""", (data["product_id"],data["kiet_id"])).fetchone()
+    if not pair or pair["sku"] != data["sku"] or pair["id"] != data["product_id"]:
+        return jsonify(error="Mã hoặc SKU không khớp dữ liệu nguồn."), 422
+    from sqlalchemy.exc import IntegrityError
+    try:
+        con.execute("""INSERT INTO khoa_product_mapping(product_id,kiet_id,sku,reference_note,mapped_at)
+            VALUES(?,?,?,?,?)""", (pair["id"],data["kiet_id"],pair["sku"],data["reference_note"],current_db_time()))
+        con.commit()
+    except IntegrityError:
+        con.rollback()
+        return jsonify(error="Mapping trùng, cần đối chiếu thủ công."), 409
+    return jsonify(product_id=pair["id"], kiet_id=data["kiet_id"]), 201
+
+
+@app.get("/api/product-mappings")
+@admin_required
+def mapping_report():
+    if not KIET:
+        abort(503)
+    return jsonify(items=db().execute("""SELECT k.product_id kiet_id,k.sku,m.product_id,
+        CASE WHEN m.product_id IS NULL THEN 'missing' WHEN BINARY m.sku=BINARY k.sku
+        THEN 'matched' ELSE 'stale' END AS state FROM kiet_dashboard_products_v k
+        LEFT JOIN khoa_product_mapping m ON k.product_id=m.kiet_id""").fetchall(),
+        unmapped=[r[0] for r in db().execute("""SELECT p.id FROM khoa_products p LEFT JOIN
+            khoa_product_mapping m ON p.id=m.product_id WHERE m.product_id IS NULL""").fetchall()])
+
+
 @app.get("/api/products")
 def products():
     rows = db().execute("SELECT id,name,category,price,unit,region,producer_name,source_url,source_as_of FROM khoa_products ORDER BY name").fetchall()
+    if KIET:
+        links = {r["product_id"]: r for r in db().execute("""SELECT m.product_id,m.kiet_id,m.sku
+            FROM khoa_product_mapping m JOIN kiet_dashboard_products_v k
+            ON m.kiet_id=k.product_id AND BINARY k.sku=BINARY m.sku""").fetchall()}
+        for row in rows:
+            if row["id"] in links:
+                row.update(links[row["id"]])
     return jsonify(items=[dict(x) for x in rows], count=len(rows), data_source="Son La OCOP open-data portal snapshot")
 
 
@@ -273,6 +353,12 @@ def products():
 def batches():
     rows = db().execute("""SELECT b.id,b.product_id,p.name product_name,p.category,b.farm_name,b.region,b.planted_at,b.harvested_at,b.packed_at,b.expires_at,b.status,b.updated_at
       FROM khoa_batches b JOIN khoa_products p ON p.id=b.product_id ORDER BY b.expires_at""").fetchall()
+    if KIET:
+        links = {r["product_id"]: r["kiet_id"] for r in db().execute("""SELECT m.product_id,m.kiet_id
+            FROM khoa_product_mapping m JOIN kiet_dashboard_products_v k
+            ON m.kiet_id=k.product_id AND BINARY k.sku=BINARY m.sku""").fetchall()}
+        for row in rows:
+            row["kiet_id"] = links.get(row["product_id"])
     return jsonify(items=[dict(x) for x in rows])
 
 
@@ -280,9 +366,13 @@ def batches():
 @admin_required
 def create_batch():
     data = request.get_json(silent=True) or {}
-    required = ["id", "product_id", "farm_name", "region", "planted_at", "expires_at", "status"]
+    if not isinstance(data, dict):
+        abort(400)
+    required = ["reference_note", "id", "product_id", "farm_name", "region", "planted_at", "expires_at", "status"]
     if any(not isinstance(data.get(k), str) or not data[k].strip() for k in required):
         return jsonify(error="Thiếu trường bắt buộc: " + ", ".join(required)), 400
+    if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}", data["id"]):
+        return jsonify(error="Mã lô không hợp lệ."), 400
     if data["status"] not in ("active", "recalled", "expired"):
         return jsonify(error="status phải được cung cấp từ nguồn và là active, recalled hoặc expired."), 400
     if not db().execute("SELECT 1 FROM khoa_products WHERE id=?", (data["product_id"],)).fetchone():
@@ -293,7 +383,7 @@ def create_batch():
         packed = data.get("packed_at") or None
         harvested_date = date.fromisoformat(harvested) if harvested else None
         packed_date = date.fromisoformat(packed) if packed else None
-    except ValueError:
+    except (ValueError, TypeError):
         return jsonify(error="Ngày phải theo định dạng YYYY-MM-DD."), 400
     if not isinstance(data.get("logs", []), list) or len(data.get("logs", [])) > 100:
         return jsonify(error="logs phải là danh sách tối đa 100 bản ghi có nguồn."), 400
@@ -305,9 +395,13 @@ def create_batch():
     con = db()
     con.execute("INSERT INTO khoa_batches VALUES(?,?,?,?,?,?,?,?,?,?,?)", (data["id"],data["product_id"],data["farm_name"],data["region"],data["planted_at"],harvested,packed,data["expires_at"],data["status"],data.get("reference_note", ""),current_db_time()))
     for entry in data.get("logs", []):
-        if not all(isinstance(entry.get(k), str) and entry[k].strip() for k in ("happened_at", "stage", "activity", "location")):
-            return jsonify(error="Mỗi nhật ký cần happened_at, stage, activity, location."), 400
-        date.fromisoformat(entry["happened_at"])
+        if not isinstance(entry, dict) or not all(isinstance(entry.get(k), str) and entry[k].strip() for k in ("happened_at", "stage", "activity", "location", "note")):
+            return jsonify(error="Mỗi nhật ký cần happened_at, stage, activity, location và note ghi nguồn."), 400
+        try:
+            if not planted <= date.fromisoformat(entry["happened_at"]) <= expiry:
+                raise ValueError
+        except ValueError:
+            return jsonify(error="Ngày nhật ký không hợp lệ hoặc ngoài thời gian lô."), 400
         con.execute("INSERT INTO khoa_batch_logs(batch_id,happened_at,stage,activity,location,note,is_simulated) VALUES(?,?,?,?,?,?,0)", (data["id"],entry["happened_at"],entry["stage"],entry["activity"],entry["location"],entry.get("note", "")))
     con.commit()
     return jsonify(id=data["id"], trace_url=f"{PUBLIC_BASE_URL}/trace/{data['id']}", qr_url=f"/api/batches/{data['id']}/qr.svg"), 201
@@ -343,6 +437,9 @@ def update_batch(batch_id):
         return jsonify(error="Mốc ngày hiện tại không hợp lệ; bản ghi cần được rà soát thủ công."), 409
     if chronology != sorted(chronology):
         return jsonify(error="Các mốc lô phải theo thứ tự gieo trồng, thu hoạch, đóng gói, hết hạn."), 400
+    if con.execute("""SELECT 1 FROM khoa_batch_logs WHERE batch_id=?
+            AND happened_at NOT BETWEEN ? AND ?""", (batch_id,merged["planted_at"],merged["expires_at"])).fetchone():
+        return jsonify(error="Mốc mới không bao gồm nhật ký đã ghi."), 409
     fields = list(changes)
     assignments = ",".join(f"{field}=?" for field in fields)
     values = [changes[field] for field in fields] + [current_db_time(),batch_id]
@@ -356,13 +453,17 @@ def update_batch(batch_id):
 @admin_required
 def add_batch_log(batch_id):
     data = request.get_json(silent=True) or {}
-    needed = ("happened_at", "stage", "activity", "location")
+    needed = ("happened_at", "stage", "activity", "location", "note")
     if not all(isinstance(data.get(k), str) and data[k].strip() for k in needed):
-        return jsonify(error="Cần happened_at, stage, activity và location."), 400
+        return jsonify(error="Cần happened_at, stage, activity, location và note ghi nguồn."), 400
     try: date.fromisoformat(data["happened_at"])
     except ValueError: return jsonify(error="Ngày phải theo định dạng YYYY-MM-DD."), 400
     con = db()
-    if not con.execute("SELECT 1 FROM khoa_batches WHERE id=?", (batch_id,)).fetchone(): abort(404)
+    batch = con.execute("SELECT planted_at,expires_at FROM khoa_batches WHERE id=?", (batch_id,)).fetchone()
+    if not batch:
+        abort(404)
+    if not str(batch["planted_at"]) <= data["happened_at"] <= str(batch["expires_at"]):
+        return jsonify(error="Ngày nhật ký ngoài thời gian lô."), 400
     cur = con.execute("INSERT INTO khoa_batch_logs(batch_id,happened_at,stage,activity,location,note,is_simulated) VALUES(?,?,?,?,?,?,0)", (batch_id,data["happened_at"],data["stage"],data["activity"],data["location"],data.get("note", "")))
     con.execute("UPDATE khoa_batches SET updated_at=? WHERE id=?", (current_db_time(),batch_id))
     con.commit()
@@ -398,7 +499,7 @@ def log_operation():
 
 
 def filters():
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
     start = request.args.get("from", (today - timedelta(days=179)).isoformat())
     end = request.args.get("to", today.isoformat())
     try:
@@ -410,9 +511,11 @@ def filters():
 
 @app.get("/api/dashboard")
 def dashboard():
+    if KIET:
+        return commerce_dashboard(db(), filters())
     start, end, category, channel = filters()
     con = db()
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
     cond = "date(o.ordered_at) BETWEEN ? AND ?"
     args = [start, end]
     if category != "all": cond += " AND o.category=?"; args.append(category)
@@ -444,6 +547,8 @@ def dashboard():
 
 @app.get("/api/dashboard/orders")
 def dashboard_orders():
+    if KIET:
+        return commerce_dashboard(db(), filters(), detail=True)
     start, end, category, channel = filters()
     sql = "SELECT id,ordered_at,region,category,channel,article_id,total,status,is_simulated FROM khoa_orders WHERE date(ordered_at) BETWEEN ? AND ?"
     params = [start,end]
@@ -473,8 +578,14 @@ def track_event():
 def health():
     con = db()
     counts = {table: con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in ("khoa_products", "khoa_batches", "khoa_orders", "khoa_events", "khoa_risk_events")}
-    return jsonify(status="ok", database=DB_ENGINE, data_policy="source-derived and live records only", counts=counts)
+    if KIET:
+        for table in ("kiet_dashboard_orders_v", "kiet_dashboard_events_v", "kiet_dashboard_products_v"):
+            counts[table] = con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+    return jsonify(status="ok", dashboard_source="kiet" if KIET else "local", database=DB_ENGINE, data_policy="source-derived and live records only", counts=counts)
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=int(os.getenv("PORT", "5000")), debug=os.getenv("FLASK_DEBUG") == "1")
+    cert, key = os.getenv("TLS_CERT"), os.getenv("TLS_KEY")
+    if bool(cert) != bool(key):
+        raise RuntimeError("Cần cả TLS_CERT và TLS_KEY.")
+    app.run(ssl_context=(cert,key) if cert else None, host="127.0.0.1", port=int(os.getenv("PORT", "5000")), debug=os.getenv("FLASK_DEBUG") == "1")

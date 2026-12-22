@@ -17,6 +17,8 @@
 
 ### 2.1. Nhiệm vụ tiếp theo sau khi rà soát mã
 
+[Báo cáo sau tích hợp](TEAM_HANDOFF.md) ghi các phần đã chạy, kết quả kiểm thử và dữ liệu còn thiếu.
+
 Phạm vi rà soát gồm `main@0fee1e6` và `feature/huong-frontend@c8da1d6`. Các ô dưới đây theo dõi lần tích hợp tiếp theo. Đánh dấu khi có kết quả và liên kết minh chứng trong PR.
 
 **Ưu tiên trước khi nghiệm thu** — Kiệt xử lý trạng thái thanh toán và cùng Khoa chốt MySQL, ID sản phẩm, nguồn sự kiện. Hương có thể kiểm tra giao diện ngay. Để kiểm tra trọn luồng, nhóm cần ít nhất một sản phẩm có giá, tồn kho và lô đã xác minh.
@@ -25,8 +27,8 @@ Phạm vi rà soát gồm `main@0fee1e6` và `feature/huong-frontend@c8da1d6`. C
 
 Nhánh frontend đã có báo cáo tại `huong/docs/TEST_REPORT.md` với 39 ca đạt và một ca bị chặn do danh mục bán hàng trống. Đây là kết quả đã ghi nhận trên nhánh riêng.
 
-- [ ] Cài hoặc xác nhận Node.js và npm trên máy tích hợp. Dùng bản có sẵn `WebSocket` cho kiểm thử Chrome (Hương đã dùng Node.js 26). Trong `huong/`, chạy `npm run build`, `npm test`, `npm run dev` và chạy `npm run test:browser` ở cửa sổ khác.
-- [ ] Kiểm tra giao diện trên điện thoại và máy tính, lưu ảnh responsive và báo cáo Lighthouse sau tích hợp. So sánh thời gian tải và khả năng truy cập với báo cáo trước.
+- [x] Cài hoặc xác nhận Node.js và npm trên máy tích hợp. Dùng bản có sẵn `WebSocket` cho kiểm thử Chrome (Hương đã dùng Node.js 26). Trong `huong/`, chạy `npm run build`, `npm test`, `npm run dev` và chạy `npm run test:browser` ở cửa sổ khác.
+- [x] Kiểm tra giao diện trên điện thoại và máy tính, lưu ảnh responsive và báo cáo Lighthouse sau tích hợp. So sánh thời gian tải và khả năng truy cập với báo cáo trước.
 - [ ] Hoàn thiện luồng chọn sản phẩm, giỏ hàng, voucher, phí giao hàng và thanh toán. Hiển thị tổng tiền từ API, xử lý hết hàng, lỗi mạng và thử lại mà không tạo đơn trùng.
 - [ ] Gửi `utm_medium` khi tạo đơn trong `huong/src/app.mjs` cùng source và campaign. Kiểm tra API phiên đăng nhập, CSRF, đặt hàng, Sandbox và mở đúng hồ sơ QR từ sản phẩm đã đối chiếu.
 
@@ -34,14 +36,16 @@ Nhánh frontend đã có báo cáo tại `huong/docs/TEST_REPORT.md` với 39 ca
 
 - [ ] **Ưu tiên cao** — Khi hủy đơn, `kiet/app.py` hoàn kho nhưng hai API Sandbox vẫn cho phép tạo hoặc xác nhận phiên với đơn đã hủy chưa trả tiền. Kiểm tra chế độ Sandbox và trạng thái đơn ở cả hai API. Khóa đơn khi xác nhận, từ chối phiên cũ sau khi hủy và bảo đảm hai yêu cầu đồng thời chỉ ghi một `purchase`.
 - [ ] Kiểm thử Sandbox thành công, thất bại, thử lại, hủy và xác nhận lặp. Đối chiếu trạng thái đơn, tồn kho, lượt dùng voucher và sự kiện. Ghi rõ kết quả mô phỏng nội bộ và kết quả từ cổng ngoài nếu có.
-- [ ] Thêm `utm_medium` vào API, model, migration MySQL, đơn, sự kiện và view dashboard. Kiểm tra giá trị được giữ đến `purchase`.
-- [ ] Xây dựng API Flash Sale và ảnh sản phẩm. Bổ sung API danh sách voucher khả dụng bên cạnh hai API tạo và xác thực đã có. Thống nhất với Hương dữ liệu giá, thời hạn, điều kiện và ảnh có nguồn.
+- [x] Thêm `utm_medium` vào API, model, migration MySQL, đơn, sự kiện và view dashboard. Kiểm tra giá trị được giữ đến `purchase`.
+- [x] Xây dựng API Flash Sale và ảnh sản phẩm. Bổ sung API danh sách voucher khả dụng bên cạnh hai API tạo và xác thực đã có. Thống nhất với Hương dữ liệu giá, thời hạn, điều kiện và ảnh có nguồn.
 - [ ] Tính phí giao hàng theo quy tắc nhóm thống nhất. Lưu phí vào đơn và đối chiếu tổng thanh toán bằng tiền hàng trừ giảm giá cộng phí giao hàng.
 - [ ] Cấu hình MySQL chung với Khoa, cấp quyền đọc các view đơn, chi tiết đơn và sự kiện. Bàn giao cấu hình mẫu, giữ mật khẩu ngoài Git. Cung cấp ID số và SKU để đối chiếu danh mục.
 
 #### Khoa — Database, QR và Dashboard
 
-- [ ] Mở rộng từ 5 lên **50–100 sản phẩm** có nguồn. Lưu URL, mã gốc, ngày lấy và kiểm tra trùng. Chỉ đưa vào danh mục bán khi có giá và tồn kho xác thực.
+Xem [kết quả kiểm thử MySQL và đầu vào còn thiếu](../khoa/README.md).
+
+- [x] Đã nhập 87 sản phẩm OCOP Sơn La từ 11 trang công khai. Mục tiêu ban đầu từ 5 lên **50–100 sản phẩm** có nguồn. Lưu URL, mã gốc, ngày lấy và kiểm tra trùng. Chỉ đưa vào danh mục bán khi có giá và tồn kho xác thực.
 - [ ] Cùng Kiệt lập bảng đối chiếu ID số, SKU và ID chuỗi của Khoa. Báo cáo các mã thiếu hoặc trùng, chỉ gắn QR khi đã xác nhận quan hệ sản phẩm và lô.
 - [ ] Cấu hình `PUBLIC_BASE_URL` bằng tên miền HTTPS triển khai. Quét QR bằng điện thoại ngoài mạng nội bộ, kiểm tra `/trace/{batch_id}` mở đúng lô và mã lạ trả 404.
 - [ ] Nhập lô và nhật ký canh tác từ hồ sơ nhà cung cấp được phép sử dụng. Đối chiếu cơ sở, mốc thời gian, hạn dùng và nguồn từng nhật ký theo mục 5.1.

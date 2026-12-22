@@ -1,0 +1,58 @@
+async function request(path, { method = "GET", body, csrfToken, signal } = {}) {
+  const headers = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (csrfToken && !["GET", "HEAD"].includes(method)) headers["X-CSRF-Token"] = csrfToken;
+  let response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers,
+      credentials: "include",
+      signal,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
+    throw new Error("Không kết nối được API. Hãy kiểm tra backend và máy chủ frontend.");
+  }
+  const contentType = response.headers.get("content-type") || "";
+  const result = contentType.includes("application/json") ? await response.json() : {};
+  if (!response.ok) {
+    const error = new Error(result.error || result.message || `Yêu cầu thất bại (${response.status}).`);
+    error.status = response.status;
+    error.body = result;
+    throw error;
+  }
+  return result;
+}
+
+export const api = {
+  request,
+  shipping: () => request("/api/shipping"),
+  vouchers: () => request("/api/vouchers"),
+  sales: () => request("/api/flash-sales"),
+  me: () => request("/api/auth/me"),
+  login: (body) => request("/api/auth/login", { method: "POST", body }),
+  register: (body) => request("/api/auth/register", { method: "POST", body }),
+  logout: (csrfToken) => request("/api/auth/logout", { method: "POST", csrfToken }),
+  products: ({ query = "", category = "" } = {}) => {
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    if (category) params.set("category", category);
+    return request(`/api/products${params.size ? `?${params}` : ""}`);
+  },
+  product: (id) => request(`/api/products/${encodeURIComponent(id)}`),
+  cart: (csrfToken) => request("/api/cart", { csrfToken }),
+  addCartItem: (productId, quantity, csrfToken, attribution) => request("/api/cart/items", { method: "POST", body: { ...attribution, product_id: productId, quantity }, csrfToken }),
+  updateCartItem: (productId, quantity, csrfToken) => request(`/api/cart/items/${encodeURIComponent(productId)}`, { method: "PATCH", body: { quantity }, csrfToken }),
+  deleteCartItem: (productId, csrfToken) => request(`/api/cart/items/${encodeURIComponent(productId)}`, { method: "DELETE", csrfToken }),
+  validateVoucher: (code, csrfToken) => request("/api/vouchers/validate", { method: "POST", body: { code }, csrfToken }),
+  createOrder: (body, csrfToken) => request("/api/orders", { method: "POST", body, csrfToken }),
+  orders: () => request("/api/orders"),
+  order: (id) => request(`/api/orders/${encodeURIComponent(id)}`),
+  sandboxSession: (orderId, csrfToken) => request("/api/payments/sandbox/session", { method: "POST", body: { order_id: orderId }, csrfToken }),
+  confirmSandbox: (reference, outcome, csrfToken) => request("/api/payments/sandbox/confirm", { method: "POST", body: { reference, outcome }, csrfToken }),
+  track: (payload, csrfToken) => request("/api/events", { method: "POST", body: payload, csrfToken }),
+  khoaProducts: () => request("/khoa/api/products"),
+  khoaBatches: () => request("/khoa/api/batches"),
+};

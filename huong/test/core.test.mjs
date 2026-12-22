@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { BROWSER_EVENTS, deviceType, escapeHtml, eventPayload, filterProducts, formatVnd, normalizePath, readAttribution, traceStatusLabel } from "../src/core.mjs";
+
+test("browser tracking permits only events accepted from a browser", () => {
+  assert.deepEqual([...BROWSER_EVENTS].sort(), ["add_to_cart", "click_share", "page_view", "product_view"].sort());
+  assert.equal(eventPayload("purchase", { order_id: "FT-123" }), null);
+  assert.equal(eventPayload("begin_checkout"), null);
+  assert.deepEqual(eventPayload("product_view", { product_id: 7, utm_source: "newsletter", utm_medium: "email", utm_campaign: "spring" }), {
+    event_name: "product_view", product_id: 7, utm_source: "newsletter", utm_medium: "email", utm_campaign: "spring",
+  });
+});
+
+test("UTM context updates only provided values and keeps medium in the frontend context", () => {
+  assert.deepEqual(readAttribution("?utm_source=mail&utm_medium=email&utm_campaign=october", { utm_source: "old" }), {
+    utm_source: "mail", utm_medium: "email", utm_campaign: "october",
+  });
+  assert.deepEqual(readAttribution("?utm_campaign=", { utm_source: "existing", utm_medium: "social" }), {
+    utm_source: "existing", utm_medium: "social",
+  });
+});
+
+test("catalog filtering searches case-insensitively and applies stock, category and sort", () => {
+  const products = [
+    { id: 1, name: "Mật ong hoa nhãn", category: "Mật ong", price: 120000, in_stock: true },
+    { id: 2, name: "Mật ong rừng", category: "Mật ong", price: 90000, in_stock: false },
+    { id: 3, name: "Trà cà phê", category: "Trà", price: 70000, in_stock: true },
+  ];
+  assert.deepEqual(filterProducts(products, { query: "ONG", category: "Mật ong", inStock: true, sort: "price-asc" }).map((item) => item.id), [1]);
+  assert.deepEqual(filterProducts(products, { sort: "price-desc" }).map((item) => item.id), [1, 2, 3]);
+  assert.equal(filterProducts(products, { query: "không có" }).length, 0);
+});
+
+test("small display helpers preserve Vietnamese values and escape markup", () => {
+  assert.equal(normalizePath("/blog/"), "/blog");
+  assert.equal(normalizePath("/"), "/");
+  assert.match(formatVnd(125000), /125\.000/);
+  assert.equal(formatVnd(null), "Chưa có giá");
+  assert.equal(deviceType(390), "mobile");
+  assert.equal(deviceType(800), "tablet");
+  assert.equal(deviceType(1440), "desktop");
+  assert.equal(traceStatusLabel("recalled"), "Đã thu hồi");
+  assert.equal(escapeHtml(`<b title='x'>&`), "&lt;b title=&#39;x&#39;&gt;&amp;");
+});

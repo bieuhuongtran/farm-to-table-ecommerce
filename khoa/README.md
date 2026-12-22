@@ -1,57 +1,48 @@
-# Khoa: Traceability and Analytics
+# Khoa — Danh mục, truy xuất và dashboard
 
-This module uses MySQL 8/InnoDB by default with `utf8mb4`, SQLAlchemy, and PyMySQL. It creates **tables inside a pre-created MySQL database**; it does not create a database or connect to an existing remote database unless its connection settings are supplied. Tables are namespaced with `khoa_` to avoid colliding with Kiệt's product/order tables. Local SQLite is available only as an explicit development option.
+## Kết quả bàn giao
 
-## Source data and provenance
+- MySQL Community Server 8.4.11 trên máy phát triển, database `farm_to_table`, cổng 33306 chỉ nghe trên loopback. Đã khởi tạo bảng Khoa và bốn view Kiệt. Chưa triển khai lên máy chủ chung của nhóm.
+- [Danh mục](data/ocop_sonla_public.csv) có 87 sản phẩm thực phẩm từ [bảng OCOP Sơn La](https://data.sonla.gov.vn/iframe/detail_data/du-lieu-cac-san-pham-ocop?page=1), trang 1–11. Nguồn cập nhật 14/02/2025, đối chiếu ngày 22/12/2026 theo đồng hồ máy nhập. Phần số trong `OCOP-SL-xxxx` lấy từ cột TT, không dùng số thứ tự hiển thị của hàng. Đã đối chiếu tên, chủ thể, địa chỉ, URL từng trang và loại cặp tên–chủ thể trùng. `imported_at` lưu giờ nạp UTC.
+- Nguồn không xác nhận giá, tồn kho, chứng nhận hữu cơ, lô hay nhật ký. Không dùng bản ghi OCOP để tự tạo hàng bán. Tại lần kiểm tra có 0 sản phẩm Kiệt, 87 mã chờ đối chiếu, 0 lô, 0 đơn, 0 sự kiện trên database bàn giao.
+- HTTPS cục bộ dùng chứng chỉ tự ký. Cần tên miền HTTPS ổn định và hồ sơ lô đã xác nhận trước khi in tem. QR dẫn tới trang truy xuất. VietQR thanh toán thuộc luồng checkout.
 
-- Source: [Son La Open Data Portal — OCOP product dataset](https://data.sonla.gov.vn/iframe/detail_data/du-lieu-cac-san-pham-ocop). The page names the Department of Agriculture and Environment as provider and shows 14 February 2025 as its last update.
-- `data/ocop_sonla_public.csv` contains five food product records visible in the public table: honey, coffee powder, coffee husk tea, chẩm chéo, and smoked buffalo. Producer/address, source URL, and source date are preserved. The source provides no price, retail category, lot, or cultivation log, so those fields remain empty.
-- The portal lists 216 records and documents a Basic-authenticated API. An unauthenticated request returned 401, so the remaining records are not imported. Obtain an authorized export or API account to expand the catalogue.
-- No sales, batches, farm logs, web history, or security incidents are generated. Their tables start empty. Dashboard metrics remain zero until the authorized MySQL database receives actual records/events.
-- An OCOP listing does not establish organic certification or current product status; verify these with the producer before commercial claims.
+## Cài đặt và kiểm thử
 
-## Configure MySQL
-
-The target MySQL database must already exist. Put its connection details in an untracked `.env` or a secret manager; create a least-privilege account with `CREATE`, `SELECT`, `INSERT`, and `UPDATE` on that database. Never commit credentials.
+Tạo database MySQL 8 dùng utf8mb4. Khởi tạo backend theo [hướng dẫn của Kiệt](../kiet/README.md) để có bốn view `kiet_dashboard_*_v`. Cấp tài khoản Khoa quyền SELECT trên view và CREATE, REFERENCES, SELECT, INSERT, UPDATE cần thiết cho bảng `khoa_*`. Từ thư mục `khoa/` trên Windows chạy
 
 ```powershell
 py -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
-# Set actual DB_HOST, DB_NAME, DB_USER, DB_PASSWORD and KHOA_ADMIN_TOKEN in .env
-python app.py
 ```
 
-On the first request, the app creates only the `khoa_*` tables and imports the five source-backed product rows if `khoa_products` is empty. It does not drop or migrate tables. Review `schema.mysql.sql` before granting `CREATE` on a managed database. If local-only work is needed, set `DB_ENGINE=sqlite` and `DATABASE_PATH=data/local.sqlite3`; do not confuse that file with your managed database.
+Chỉ sao chép mẫu khi chưa có `.env`. Điền thông tin MySQL, token quản trị và `PUBLIC_BASE_URL`. Dùng `DASHBOARD_SOURCE=kiet` cho tích hợp. Với MySQL caching_sha2_password có thể cần `python -m pip install "PyMySQL[rsa]"` trên CPython hoặc kết nối TLS. Khi chạy HTTPS trực tiếp đặt `TLS_CERT`, `TLS_KEY` và `PORT`. Giữ khóa và thông tin đăng nhập ngoài Git.
 
-To connect to your MySQL instance, this workspace still needs the host/port, database name, and an account configured via the protected environment. No MySQL service/client or target connection was available here, so table creation against your server has not yet been run.
+```powershell
+python app.py
+# Trong terminal khác dùng cùng môi trường
+python test_mysql.py -v
+python -m py_compile app.py commerce.py test_mysql.py
+node --check static/dashboard.js
+```
 
-## Khoa scope status
+Lần truy cập đầu tạo bảng còn thiếu, bổ sung ID mới và cập nhật URL gốc của 5 dòng cũ. Không thay thế dữ liệu đơn hàng. `GET /api/health` cho biết nguồn dashboard và số dòng từng bảng hoặc view.
 
-| Requirement | Current state |
-|---|---|
-| Supplier/product schema and source attribution | Implemented for the five public OCOP records; the portal API's other 211 records require authorized access. |
-| Batch and cultivation logs | MySQL schema, create-batch, batch field update, append-log, and status APIs exist; **actual batch data, log correction/history, and actor audit are missing**. |
-| QR trace page | Implemented; codes point to public HTTPS trace URLs when `PUBLIC_BASE_URL` is configured. No real batch means no QR is issued. |
-| 50–100 products; 200–500 orders over 3–6 months | **Not met**: only five source rows are accessible; no authorized transaction source is connected. No rows are fabricated. |
-| Event/UTM capture | API and page/product view capture exist. Hương's frontend and Kiệt's transaction/payment events are not integrated. Browser events are requests, not verified unique humans. |
-| Dashboard | Nine interactive views and filters are implemented. With no actual orders, batches, or incidents, the charts show no business data; not ready for an evidence-based demo. |
-| MySQL deployment | MySQL default, schema, UTF-8, namespaced tables and connection settings are implemented. **Not verified against a running MySQL server**; the managed server connection is still required. |
-| Metric reconciliation/insights | **Pending**: document source-to-dashboard reconciliation and provide evidence-based insights after authorized orders/batches are connected. |
+## Đối chiếu sản phẩm và truy xuất
 
-## Tables and API
+Các yêu cầu quản trị dùng header `X-Admin-Token`. Chỉ ghi thông tin được phép công khai vào hồ sơ lô.
 
-Namespaced tables are defined in [`schema.mysql.sql`](schema.mysql.sql): `khoa_products`, `khoa_batches`, `khoa_batch_logs`, `khoa_orders`, `khoa_order_items`, `khoa_events`, and `khoa_risk_events`. Foreign keys link batches to products and order items to order/product/batch records. Dashboard metrics use completed-order revenue, completed order count/AOV, date/category/channel filters, and batch expiry dates. The order map requires actual order latitude/longitude; it does not infer customer location from producer coordinates. API routes include `GET /api/health`, `GET /api/products`, `GET /api/batches`, `GET /api/dashboard`, `POST /api/events`, and token-protected batch/operation writes. `purchase` is not accepted from anonymous browser events; payment-confirmed events must come from the trusted transaction service.
+1. Dùng `GET /api/product-mappings` để xem SKU chưa khớp, đã khớp hoặc đã thay đổi. Kiệt và Khoa xác nhận cùng sản phẩm trước khi gửi `POST /api/product-mappings` với `product_id`, `kiet_id`, `sku`, `reference_note` ghi căn cứ. Mỗi ID và SKU chỉ ghép một lần. Kiểm tra lại bằng `GET /api/products` và `GET /api/batches`.
+2. Gửi `POST /api/batches` với `id`, `product_id`, `farm_name`, `region`, `planted_at`, `expires_at`, `status`, `reference_note` ghi mã hồ sơ hoặc URL nguồn. Thêm `harvested_at`, `packed_at` nếu có. Dùng ngày YYYY-MM-DD và trạng thái active, recalled hoặc expired theo nguồn.
+3. Gửi mảng `logs` cùng lô hoặc `POST /api/batches/{id}/logs` với `happened_at`, `stage`, `activity`, `location`, `note` ghi nguồn. API kiểm tra trường bắt buộc và ngày. Người nhập chịu trách nhiệm xác minh chứng từ.
+4. Kiểm tra `/trace/{id}` và `/api/batches/{id}/qr.svg`. Chưa có hồ sơ nhà cung cấp để nghiệm thu QR hợp lệ trên điện thoại hoặc nhật ký thực tế.
 
-QR here is for traceability, not payment. VietQR belongs in checkout. Real printed codes need a stable public HTTPS `PUBLIC_BASE_URL` and a batch record whose details were provided by the responsible producer.
+## Đối soát và giới hạn
 
-## Integration dependencies
+Dashboard đọc trực tiếp view Kiệt. Bộ lọc theo ngày UTC, danh mục và kênh. Tổng tiền tính trên toàn bộ đơn đã thanh toán và hoàn tất có chứa danh mục chọn. Biểu đồ danh mục tính tiền dòng hàng trước giảm giá. Trạng thái tính mọi đơn. Phễu đếm sự kiện website theo UTM source, riêng purchase đếm ID đơn phân biệt được backend xác nhận đã trả tiền. Dữ liệu vận hành và hạn dùng lấy từ bảng Khoa. Không cộng sự kiện cục bộ vào phễu website.
 
-The module currently has its own namespaced catalog/order tables. To analyze real orders, Kiệt must provide the MySQL schema/view or a read-only mapping from the commerce order/order-item tables; copying orders into a duplicate table without a defined sync would be unsafe. The national traceability system and the Son La API both require authorized access for detailed records. Supply authorized exports/credentials through a secure channel; do not send secrets in Git or chat.
+Bốn kiểm thử MySQL đạt, gồm danh mục, quyền mapping, từ chối lô thiếu nguồn và QR sai mã, bộ lọc và đối soát tổng với view. Chrome chạy frontend `c8da1d6` trên database riêng `farm_khoa_check`. Mỗi lần mở trang gửi page_view qua Kiệt, nhận HTTP 201 và dashboard tăng đúng một. Đã kiểm tra tìm kiếm, lọc kênh và trình xử lý nhấp trên năm biểu đồ. [Ảnh dashboard kiểm thử](evidence/dashboard.png).
 
-## Handoff audit
-
-The module is an implemented MVP, not a completed production handoff. Local SQLite smoke checks cover page/API availability and empty-data behavior; the QR endpoint returns 404 for an unknown batch. The MySQL DDL and connection path are present, but were not exercised because no authorized server settings or MySQL service were available in this workspace. No database has been created on the owner's server.
-
-Still required for acceptance: connect to the owner's MySQL database; agree with Kiệt on commerce order/event schemas; import authorized product and transaction data; enter producer-sourced batches/logs; reconcile dashboard totals against source rows; capture responsive/Lighthouse and demo evidence; and run integration/security checks. The current five catalog rows and zero transaction/batch rows cannot satisfy the planned 50–100 product and historical dashboard demonstration. That is an access/data dependency, not a reason to fabricate records.
+Chưa có giao dịch để đối soát giá trị khác 0, nhấp cột có dữ liệu, kiểm tra toàn bộ phễu tới purchase hay bản đồ. Sandbox của Kiệt mô phỏng thanh toán nội bộ. Tách dữ liệu Sandbox khỏi báo cáo kinh doanh khi triển khai.
