@@ -98,3 +98,12 @@ CREATE TABLE IF NOT EXISTS khoa_risk_events(
   CONSTRAINT fk_risk_events_order FOREIGN KEY(related_order_id) REFERENCES khoa_orders(id),
   CONSTRAINT chk_risk_event_type CHECK(event_type IN ('payment_failure','suspicious_login','cancelled_order','suspicious_click'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS khoa_product_mapping(
+  product_id VARCHAR(64) PRIMARY KEY,
+  kiet_id BIGINT UNSIGNED NOT NULL UNIQUE,
+  sku VARCHAR(191) NOT NULL UNIQUE,
+  reference_note VARCHAR(512) NOT NULL,
+  mapped_at DATETIME NOT NULL,
+  FOREIGN KEY(product_id) REFERENCES khoa_products(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

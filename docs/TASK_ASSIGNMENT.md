@@ -41,7 +41,9 @@ Nhánh frontend đã có báo cáo tại `huong/docs/TEST_REPORT.md` với 39 ca
 
 #### Khoa — Database, QR và Dashboard
 
-- [ ] Mở rộng từ 5 lên **50–100 sản phẩm** có nguồn. Lưu URL, mã gốc, ngày lấy và kiểm tra trùng. Chỉ đưa vào danh mục bán khi có giá và tồn kho xác thực.
+Xem [kết quả kiểm thử MySQL và đầu vào còn thiếu](../khoa/README.md).
+
+- [x] Đã nhập 87 sản phẩm OCOP Sơn La từ 11 trang công khai. Mục tiêu ban đầu từ 5 lên **50–100 sản phẩm** có nguồn. Lưu URL, mã gốc, ngày lấy và kiểm tra trùng. Chỉ đưa vào danh mục bán khi có giá và tồn kho xác thực.
 - [ ] Cùng Kiệt lập bảng đối chiếu ID số, SKU và ID chuỗi của Khoa. Báo cáo các mã thiếu hoặc trùng, chỉ gắn QR khi đã xác nhận quan hệ sản phẩm và lô.
 - [ ] Cấu hình `PUBLIC_BASE_URL` bằng tên miền HTTPS triển khai. Quét QR bằng điện thoại ngoài mạng nội bộ, kiểm tra `/trace/{batch_id}` mở đúng lô và mã lạ trả 404.
 - [ ] Nhập lô và nhật ký canh tác từ hồ sơ nhà cung cấp được phép sử dụng. Đối chiếu cơ sở, mốc thời gian, hạn dùng và nguồn từng nhật ký theo mục 5.1.

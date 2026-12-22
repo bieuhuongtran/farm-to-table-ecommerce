@@ -8,7 +8,7 @@ async function loadBatches() {
   const result = await fetch('/api/batches').then(r=>r.json());
   const grid = document.querySelector('#batchGrid');
   if (!result.items.length) { grid.innerHTML='<div class="empty-state">Chưa có lô truy xuất thật trong database.</div>'; return; }
-  grid.innerHTML = result.items.slice(0,8).map((b,i)=>`<a class="batch-card" data-product-id="${escapeHtml(b.product_id)}" href="/trace/${encodeURIComponent(b.id)}"><div class="produce-art art-${i%5}"><span>${['🥬','🍊','🌾','🍅','🍃'][i%5]}</span><img src="/api/batches/${encodeURIComponent(b.id)}/qr.svg" alt="QR ${b.id}" loading="lazy"></div><div class="batch-card-content"><div class="card-meta"><span>${b.category}</span><span class="status status-${b.status}">${statusLabel(b.status)}</span></div><h3>${escapeHtml(b.product_name)}</h3><p>${escapeHtml(b.farm_name)} · ${escapeHtml(b.region)}</p><div class="batch-bottom"><span>Mã lô <b>${escapeHtml(b.id)}</b></span><span>HSD ${b.expires_at}</span></div></div></a>`).join('');
+  grid.innerHTML = result.items.slice(0,8).map((b,i)=>`<a class="batch-card" data-product-id="${escapeHtml(b.product_id)}" href="/trace/${encodeURIComponent(b.id)}"><div class="produce-art art-${i%5}"><span>${['🥬','🍊','🌾','🍅','🍃'][i%5]}</span><img src="/api/batches/${encodeURIComponent(b.id)}/qr.svg" alt="QR ${escapeHtml(b.id)}" loading="lazy"></div><div class="batch-card-content"><div class="card-meta"><span>${escapeHtml(b.category || "Chưa phân loại")}</span><span class="status status-${b.status}">${statusLabel(b.status)}</span></div><h3>${escapeHtml(b.product_name)}</h3><p>${escapeHtml(b.farm_name)} · ${escapeHtml(b.region)}</p><div class="batch-bottom"><span>Mã lô <b>${escapeHtml(b.id)}</b></span><span>HSD ${b.expires_at}</span></div></div></a>`).join('');
   [...grid.querySelectorAll('.batch-card')].forEach(card=>card.addEventListener('click',()=>track('product_view',{product_id:card.dataset.productId,batch_id:card.href.split('/').pop()})));
 }
 async function loadProducts() {
@@ -16,6 +16,20 @@ async function loadProducts() {
   const grid = document.querySelector('#productGrid');
   if (!result.items.length) { grid.innerHTML='<div class="empty-state">Chưa có sản phẩm từ nguồn dữ liệu.</div>'; return; }
   grid.innerHTML = result.items.map(p => '<article class="source-card" data-product-id="' + escapeHtml(p.id) + '"><div class="source-card-top"><span>OCOP · NGUỒN CÔNG KHAI</span><b>' + escapeHtml(p.id) + '</b></div><h3>' + escapeHtml(p.name) + '</h3><p class="producer">' + escapeHtml(p.producer_name || 'Chưa có chủ thể trong nguồn') + '</p><p>' + escapeHtml(p.region || 'Chưa có địa chỉ') + '</p><div class="source-meta">Dữ liệu cập nhật ' + escapeHtml(p.source_as_of || 'không rõ') + '<br><a href="' + escapeHtml(p.source_url) + '" target="_blank" rel="noopener">Xem nguồn ↗</a></div></article>').join('');
+  const cards=Array.from(grid.querySelectorAll('.source-card'));
+  const search=document.getElementById('sourceSearch');
+  const filterCards=()=>{
+    const term=search.value.trim().toLocaleLowerCase('vi');
+    let count=0;
+    for(const card of cards){
+      const visible=card.textContent.toLocaleLowerCase('vi').includes(term);
+      card.style.display=visible?'':'none';
+      if(visible) count++;
+    }
+    document.getElementById('sourceCount').textContent=count+' / '+cards.length;
+  };
+  search.addEventListener('input',filterCards);
+  filterCards();
   grid.querySelectorAll('.source-card').forEach(card=>card.addEventListener('click',()=>track('product_view',{product_id:card.dataset.productId})));
 }
 function statusLabel(s){return ({active:'Đang hoạt động',recalled:'Đã thu hồi',expired:'Hết hạn'})[s]||s;}
@@ -33,15 +47,21 @@ function paint(id,type,labels,sets,opts={}) {
 async function loadDashboard(){
   const q=query(); const d=await fetch(`/api/dashboard?${q}`).then(r=>r.json());
   kpiOrders.textContent=fmt(d.totals.orders); kpiRevenue.textContent=money(d.totals.revenue); kpiAov.textContent=money(d.totals.average_order_value); kpiExpiry.textContent=fmt(d.expiry.within_30_days);
-  const mainCategory=d.category_performance[0], mainArticle=d.article_performance[0];
-  const cancelled=d.operations.find(x=>x.status==='cancelled')?.count||0;
+  for(const name of d.categories || []) {
+    if(!Array.from(category.options).some(o=>o.value===name)) category.add(new Option(name,name));
+  }
+  const drill=(records,key,field=key)=> (event,points)=>{
+    if(!points.length || d.data_source!=='kiet_dashboard') return;
+    const value=records[points[0].index][field];
+    if(value!=null) showOrders(null,null,{[key]:value});
+  };
   businessInsight.textContent=d.totals.orders?'Các chỉ số dưới đây được tổng hợp từ đơn hàng thật trong database.':'Chưa có đơn hàng thật trong database; không hiển thị doanh thu hoặc nhận xét kinh doanh.'
   const monthNames=d.revenue_by_month.map(x=>x.month);
   paint('revenueChart','bar',monthNames,[{label:'Doanh thu',data:d.revenue_by_month.map(x=>x.revenue),color:palette[0]}],{money:true,onClick:(e,els)=>els.length&&showOrders(monthNames[els[0].index])});
-  paint('categoryChart','doughnut',d.category_performance.map(x=>x.category),[{label:'Doanh thu',data:d.category_performance.map(x=>x.revenue)}],{money:true});
-  paint('articleChart','bar',d.article_performance.map(x=>x.article_id),[{label:'Đơn hoàn tất',data:d.article_performance.map(x=>x.order_count),color:palette[2]}]);
-  paint('productsChart','bar',d.top_products.map(x=>x.name),[{label:'Số lượng',data:d.top_products.map(x=>x.units),color:palette[1]}]);
-  paint('opsChart','doughnut',d.operations.map(x=>statusName(x.status)),[{label:'Đơn',data:d.operations.map(x=>x.count),color:palette[3]}]);
+  paint('categoryChart','doughnut',d.category_performance.map(x=>x.category),[{label:'Doanh thu',data:d.category_performance.map(x=>x.revenue)}],{money:true,onClick:drill(d.category_performance,'category')});
+  paint('articleChart','bar',d.article_performance.map(x=>x.article_id),[{label:'Đơn hoàn tất',data:d.article_performance.map(x=>x.order_count),color:palette[2]}],{onClick:drill(d.article_performance,'article_id')});
+  paint('productsChart','bar',d.top_products.map(x=>x.name),[{label:'Số lượng',data:d.top_products.map(x=>x.units),color:palette[1]}],{onClick:drill(d.top_products,'product_id')});
+  paint('opsChart','doughnut',d.operations.map(x=>statusName(x.status)),[{label:'Đơn',data:d.operations.map(x=>x.count),color:palette[3]}],{onClick:drill(d.operations,'status')});
   const riskTypes=['payment_failure','suspicious_login','cancelled_order','suspicious_click'];
   paint('riskChart','bar',riskTypes.map(riskName),[{label:'Đã ghi nhận',data:riskTypes.map(k=>(d.risks.find(x=>x.event_type===k)||{}).count||0),color:'#2e7650'}]);
   const near=d.expiry.within_30_days,total=d.expiry.total;
@@ -65,16 +85,26 @@ function drawMap(rows){
 function drawFunnel(f){
   const steps=[['page_view','Lượt xem trang'],['product_view','Xem sản phẩm'],['add_to_cart','Thêm vào giỏ'],['begin_checkout','Bắt đầu thanh toán'],['purchase','Đơn mua']];
   const max=Math.max(1,...steps.map(x=>f[x[0]]||0));
-  funnel.innerHTML=steps.map(([key,label],i)=>`<div class="funnel-row"><span>${label}</span><div class="funnel-track"><i style="width:${Math.max(3,100*(f[key]||0)/max)}%;background:${palette[i]}"></i></div><b>${fmt(f[key])}</b></div>`).join('')+'<p class="funnel-foot">Chỉ tính event thực được ghi vào database; chưa có event thì giữ nguyên 0.</p>';
+  funnel.innerHTML=steps.map(([key,label],i)=>`<div class="funnel-row"><span>${label}</span><div class="funnel-track"><i style="width:${Math.max(0,100*(f[key]||0)/max)}%;background:${palette[i]}"></i></div><b>${fmt(f[key])}</b></div>`).join('')+'<p class="funnel-foot">Chỉ tính event thực được ghi vào database; chưa có event thì giữ nguyên 0.</p>';
 }
-async function showOrders(month=null, region=null){
-  const q=query();if(month){q.set('from',`${month}-01`);const [y,m]=month.split('-').map(Number);q.set('to',new Date(y,m,0).toISOString().slice(0,10));}
-  const d=await fetch(`/api/dashboard/orders?${q}`).then(r=>r.json());
+async function showOrders(month=null, region=null, filters={}){
+  const q=query();
+  if(month){
+    const [y,m]=month.split('-').map(Number);
+    const last=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);
+    if(q.get('from')<month+'-01') q.set('from',month+'-01');
+    if(q.get('to')>last) q.set('to',last);
+  }
+  if(region) q.set('region',region);
+  if(month || filters.product_id || filters.category || filters.article_id) q.set('completed','1');
+  for(const [key,value] of Object.entries(filters)) q.set(key,value);
+  const d=await fetch('/api/dashboard/orders?'+q).then(r=>r.json());
   const rows=region?d.items.filter(x=>x.region===region):d.items;
-  drillTitle.textContent=month?`Tháng ${month}`:region?`Khu vực ${region}`:'100 đơn mới nhất';
+  drillTitle.textContent=month?'Tháng '+month:region?'Khu vực '+region:Object.keys(filters).length?'Đơn liên quan · '+Object.values(filters)[0]:'100 đơn mới nhất';
   ordersBody.innerHTML=rows.map(x=>`<tr><td>${escapeHtml(x.id)}</td><td>${x.ordered_at.slice(0,10)}</td><td>${escapeHtml(x.region)}</td><td>${escapeHtml(x.channel)}</td><td>${escapeHtml(x.article_id)}</td><td><span class="status status-${x.status}">${statusName(x.status)}</span></td><td>${money(x.total)}</td></tr>`).join('')||'<tr><td colspan="7">Chưa có đơn thật phù hợp.</td></tr>';
-  if (!rows.length && !month && !region) { drilldown.classList.add('hidden'); return; }
+  if (!rows.length && !month && !region && !Object.keys(filters).length) { drilldown.classList.add('hidden'); return; }
   drilldown.classList.remove('hidden');
+  if(month || region || Object.keys(filters).length) drilldown.scrollIntoView({behavior:'smooth'});
 }
 async function init(){
   const now=new Date(), start=new Date(now);start.setDate(start.getDate()-179);
