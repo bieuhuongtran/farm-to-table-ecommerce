@@ -42,3 +42,13 @@ test("small display helpers preserve Vietnamese values and escape markup", () =>
   assert.equal(traceStatusLabel("recalled"), "Đã thu hồi");
   assert.equal(escapeHtml(`<b title='x'>&`), "&lt;b title=&#39;x&#39;&gt;&amp;");
 });
+
+import { displayRecord } from "../src/market.mjs";
+test("OCOP records support plain Vietnamese, region, producer and category filters", () => {
+  const plum = displayRecord({id:"OCOP-SL-0061", name:"Mận sấy gừng", producer_name:"HTX 19/5", region:"Mộc Châu"});
+  for (const query of ["man say gung", "moc chau", "19/5", "ocop-sl-0061"]) {
+    assert.deepEqual(filterProducts([plum], {query, category:"Đồ sấy & mứt"}), [plum]);
+  }
+  assert.deepEqual(filterProducts([plum], {inStock:true}), []);
+  assert.equal(displayRecord({name:"Mật ong Hồ Sâm"}).category,"Mật ong");
+});
