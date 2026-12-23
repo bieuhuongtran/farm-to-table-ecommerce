@@ -286,6 +286,20 @@ def trace(batch_id):
     return render_template("trace.html", batch=dict(batch), logs=[dict(x) for x in logs])
 
 
+@app.get("/api/products/<sku>/qr.svg")
+def product_qr(sku):
+    if not re.fullmatch(r"OCOP-SL-[0-9]{4}", sku) or not db().execute(
+        "SELECT 1 FROM khoa_products WHERE id=?", (sku,)
+    ).fetchone():
+        abort(404)
+    # Print a permanent storefront URL, never an order, session or payment URL.
+    image = qrcode.make(f"{PUBLIC_BASE_URL}/san-pham/{sku}", image_factory=SvgPathImage, box_size=12)
+    stream = BytesIO()
+    image.save(stream)
+    stream.seek(0)
+    return send_file(stream, mimetype="image/svg+xml", download_name=f"{sku}.svg", max_age=3600)
+
+
 @app.get("/api/batches/<batch_id>/qr.svg")
 def qr(batch_id):
     if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}", batch_id):

@@ -33,6 +33,9 @@ def exercise():
     assert call(stock_path)["quantity"] == product["stock_quantity"]
     assert {row["sku"] for row in catalog["items"]} == {row["id"] for row in call("/khoa/api/products")["items"]}
     call("/api/catalog/stock/unknown", expected=404)
+    qr = client.get("/khoa/api/products/"+product["sku"]+"/qr.svg", base_url=origin)
+    assert qr.status_code == 200 and qr.mimetype == "image/svg+xml"
+    qr.close()
     call("/api/demo/guest", {})
     headers["X-CSRF-Token"] = call("/api/auth/me")["csrf_token"]
     call("/api/payments/payos/session", {}, 503)
@@ -70,6 +73,40 @@ def exercise():
         assert commerce.CommerceEvent.query.filter_by(event_name="purchase").count() == 1
         assert commerce.db.session.get(commerce.Product, product["id"]).stock_quantity == product["stock_quantity"]-2
         commerce.db.session.remove()
+    call("/api/orders", {"test_payos":True}, 403)
+    with patch.dict(os.environ, CHECKOUT_TEST_OWNER_ORDER=oid, PAYOS_CLIENT_ID="blocked",
+                    PAYOS_API_KEY="blocked", PAYOS_CHECKSUM_KEY="blocked"), \
+            patch.object(commerce, "destinations", return_value={"1":"Test"}), \
+            patch.object(commerce, "ghn_request", return_value={"total":23000}) as quote, \
+            patch.object(commerce, "bank_client") as bank:
+        assert call("/api/shipping")["trial_payos"]
+        call("/api/cart/items", {"product_id":product["id"],"quantity":1}, 201)
+        body = dict(province="1", ward="1", test_payos=True, expected_total=product["price"]+23000)
+        assert call("/api/shipping/quote", body)["fee"]==23000
+        test = call("/api/orders", body, 201)["order"]
+        assert test["payment_provider"]=="payos" and not call("/api/shipping")["trial_payos"]
+        assert all(c.args[0]=="v2/shipping-order/fee" for c in quote.call_args_list)
+        call("/api/orders", body, 409)
+        assert not bank.called
+        link = bank.return_value.payment_requests.create.return_value
+        link.amount, link.currency = test["total"], "VND"
+        link.order_code = int(test["id"][3:],16)
+        link.checkout_url = "https://pay.payos.vn/mock"
+        link.qr_code, link.payment_link_id = "mock", "test"
+        req = {"order_id":test["id"]}
+        call("/api/payments/sandbox/session", req, 409)
+        for _ in range(2):
+            assert call("/api/payments/payos/session", req)["qr"]
+        bank.return_value.payment_requests.create.assert_called_once()
+        assert bank.return_value.payment_requests.create.call_args.args[0].expired_at
+        call("/api/payments/payos/check", req, 503)
+        client = Client(application, Response)
+        headers.clear()
+        call("/api/demo/guest", {})
+        headers["X-CSRF-Token"] = call("/api/auth/me")["csrf_token"]
+        call("/api/orders", body, 403)
+        call("/api/payments/payos/session", req, 503)
+    with commerce.app.app_context():
         commerce.db.engine.dispose()
 
 

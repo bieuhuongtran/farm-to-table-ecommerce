@@ -51,3 +51,13 @@ Mặc định `PAYMENT_MODE=sandbox`. Tạo kênh nhận tiền, xác minh chủ
 4. Theo dõi đơn, mô phỏng bàn giao và nhận hàng, sau đó đánh giá. Không có tiền hay vận đơn thật.
 
 Kiểm tra độc lập bằng `python kiet/check_report_mysql.py` với MySQL cục bộ như hướng dẫn trên. Bài thử chặn kết nối payOS/GHN và xác nhận không có yêu cầu gửi đi.
+
+### Kiểm thử giới hạn trên Render
+
+QR sản phẩm tại `/khoa/api/products/OCOP-SL-0035/qr.svg` mở trực tiếp `/san-pham/OCOP-SL-0035`. Chạy `python khoa/export_public.py <thư-mục-xuất>` để xuất lại mã in và các trang chuyển hướng GitHub Pages. Mã lô và mã thanh toán dùng riêng.
+
+Chỉ quản trị viên triển khai được cấu hình `CHECKOUT_TEST_OWNER_ORDER` bằng mã đơn thử đã hoàn tất của người kiểm thử. Máy chủ đối chiếu chủ đơn với phiên đăng nhập. Nếu không đặt biến này, toàn bộ bản báo cáo vẫn chạy Sandbox.
+
+- Lưu `GHN_TOKEN` và `GHN_SHOP_ID` trong Render Environment để người kiểm thử tra địa chỉ và phí cho kiện mẫu 500 g mỗi sản phẩm. Không gửi lệnh tạo vận đơn.
+- Khi có thêm `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`, tải lại trang. Chỉ tài khoản được chọn có thể tạo một đơn payOS. Yêu cầu có thời hạn 10 phút, không tự gửi lại khi mất phản hồi. Dừng ở mã thanh toán, không chuyển tiền. Nếu đã gửi yêu cầu nhưng không thấy mã, kiểm tra kênh trước khi xử lý.
+- Gỡ biến chọn chủ đơn sau kiểm thử. Không dùng chế độ này để thu tiền, đối soát hoặc giao hàng. Đơn thử giữ số lượng trong kho mẫu.

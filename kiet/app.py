@@ -380,8 +380,24 @@ def submit_listing():
     return jsonify(product=product_json(p)), 201
 
 
+def trial_owner(lock=False):
+    # An existing order identifies the account. Its ID is NOT a bearer credential.
+    anchor = os.getenv("CHECKOUT_TEST_OWNER_ORDER")
+    if not REPORT_DEMO or not anchor or not session.get("user_id"):
+        return False
+    query = Order.query.filter_by(id=anchor, user_id=session["user_id"], status="completed",
+                                  payment_provider="sandbox-local")
+    return (query.with_for_update() if lock else query).first() is not None
+
+
+def trial_bank_ready():
+    return (trial_owner() and ghn_ready() and DB_ENGINE == "mysql"
+            and os.getenv("PUBLIC_BASE_URL", "").startswith("https://")
+            and all(os.getenv("PAYOS_" + k) for k in ("CLIENT_ID", "API_KEY", "CHECKSUM_KEY")))
+
+
 def ghn_ready():
-    return not REPORT_DEMO and bool(os.getenv("GHN_TOKEN") and os.getenv("GHN_SHOP_ID"))
+    return (not REPORT_DEMO or trial_owner()) and bool(os.getenv("GHN_TOKEN") and os.getenv("GHN_SHOP_ID"))
 
 
 def ghn_request(path, body=None):
@@ -410,6 +426,8 @@ def destinations(province, hour):
 @app.get("/api/shipping/locations")
 @login_required
 def shipping_locations():
+    if not ghn_ready():
+        return json_error("Chưa kết nối GHN.", 503)
     try:
         return jsonify(items=destinations(request.args.get("province", type=int), utcnow().strftime("%Y%m%d%H")))
     except ValueError as exc:
@@ -425,11 +443,16 @@ def delivery(data, rows):
         region = destinations(int(province), hour)[ward] + ", " + destinations(None, hour)[province]
     except (TypeError, KeyError, ValueError):
         raise ValueError("Chọn tỉnh và phường/xã hợp lệ.")
-    address = str(data.get("address") or "").strip()
+    address = "Điểm nhận mẫu" if REPORT_DEMO else str(data.get("address") or "").strip()
     if not address or not rows:
         raise ValueError("Thiếu địa chỉ hoặc giỏ hàng.")
     weight = length = width = height = 0
     for row in rows:
+        if REPORT_DEMO:
+            # Indicative parcel only. Never create a shipment for the report.
+            weight += 500 * row.quantity
+            length, width, height = 20, 15, height + 6 * row.quantity
+            continue
         package = db.session.get(Listing, row.product_id)
         if not package:
             raise ValueError("Chưa có kích thước đóng gói cho sản phẩm này.")
@@ -471,7 +494,8 @@ def shipping_fee(region):
 @app.get("/api/shipping")
 def shipping():
     if ghn_ready():
-        return jsonify(items=[], provider="ghn")
+        return jsonify(items=[], provider="ghn", trial_payos=trial_bank_ready() and not
+                       Order.query.filter_by(user_id=session.get("user_id"), payment_provider="payos").first())
     try:
         regions = json.loads(os.getenv("SHIPPING_RATES_JSON", "{}"))
         if not isinstance(regions, dict):
@@ -887,6 +911,12 @@ def create_order():
                 "address":"Điểm nhận mẫu", "channel":"demo", "latitude":None, "longitude":None}
     required = ("recipient_name", "phone", "address")
     if any(not str(data.get(k, "")).strip() for k in required): return json_error("Cần recipient_name, phone và address.")
+    test_link = REPORT_DEMO and data.get("test_payos") is True
+    if test_link:
+        if not trial_owner(lock=True) or not trial_bank_ready():
+            return json_error("Chưa cấp quyền thử payOS.", 403)
+        if Order.query.filter_by(user_id=g.current_user.id, payment_provider="payos").with_for_update().first():
+            return json_error("Đã có đơn thử payOS. Mở lại trong Đơn hàng.", 409)
     rows = CartItem.query.filter_by(user_id=g.current_user.id).order_by(CartItem.product_id).with_for_update().all()
     if not rows: return json_error("Giỏ hàng đang trống.", 409)
     if not REPORT_DEMO and os.getenv("RENDER_EXTERNAL_URL") and PAYMENT_MODE != "payos":
@@ -915,7 +945,7 @@ def create_order():
             phone=str(data["phone"]).strip(), address=str(data["address"]).strip(), region=region,
             latitude=data.get("latitude"), longitude=data.get("longitude"), subtotal=subtotal,
             discount=discount, shipping_fee=fee, total=subtotal-discount+fee, voucher_code=voucher.code if voucher else None,
-            status="pending_payment", payment_status="unpaid", payment_provider=PAYMENT_MODE, channel=data.get("channel"),
+            status="pending_payment", payment_status="unpaid", payment_provider="payos" if test_link else PAYMENT_MODE, channel=data.get("channel"),
             article_id=data.get("article_id"), device_type=data.get("device_type"),
             utm_source=data.get("utm_source"), utm_medium=data.get("utm_medium"), utm_campaign=data.get("utm_campaign"))
         db.session.add(order)
@@ -1036,7 +1066,7 @@ def preview_checkout():
 
 @lru_cache(maxsize=1)
 def bank_client():
-    if REPORT_DEMO:
+    if REPORT_DEMO and not trial_bank_ready():
         raise RuntimeError("Bank connections disabled for reports")
     from payos import PayOS
     return PayOS(client_id=os.environ["PAYOS_CLIENT_ID"], api_key=os.environ["PAYOS_API_KEY"],
@@ -1107,7 +1137,7 @@ def bank_webhook():
 @app.post("/api/payments/payos/check")
 @login_required
 def bank_session():
-    if PAYMENT_MODE != "payos":
+    if PAYMENT_MODE != "payos" and (not trial_bank_ready() or request.path.endswith("/check")):
         return json_error("VietQR chưa bật.", 503)
     data = request.get_json(silent=True) or {}
     order = Order.query.filter_by(id=str(data.get("order_id", "")), user_id=g.current_user.id,
@@ -1122,10 +1152,18 @@ def bank_session():
     if not payment:
         from payos.types import CreatePaymentLinkRequest
         url = os.environ["PUBLIC_BASE_URL"].rstrip("/") + "/don-hang"
+        options = {}
+        if REPORT_DEMO:
+            # Persist before the outbound call. Never retry an ambiguous creation.
+            if order.payment_reference:
+                return json_error("Đã gửi yêu cầu. Kiểm tra kênh payOS trước khi tiếp tục.", 409)
+            options["expired_at"] = int(datetime.now(timezone.utc).timestamp()) + 600
+            order.payment_reference = "requested-" + order.id
+            db.session.commit()
         try:
             link = bank_client().payment_requests.create(CreatePaymentLinkRequest(
                 order_code=bank_code(order), amount=order.total, description=order.id[3:],
-                return_url=url, cancel_url=url))
+                return_url=url, cancel_url=url, **options))
         except Exception:
             return json_error("Không tạo được mã VietQR. Kiểm tra payOS trước khi thử lại.", 503)
         if (link.amount != order.total or link.order_code != bank_code(order) or link.currency != "VND"

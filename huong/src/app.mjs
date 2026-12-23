@@ -267,7 +267,10 @@ function recordPage(id,trace=false) {
       <p>Hồ sơ OCOP ngày 14/02/2025 · <a class="text-link" href="${e(p.source_url)}">Nguồn Sơn La ↗</a></p>
       ${trace ? `<p>Đây là mã sản phẩm. Chưa có hồ sơ lô hàng được xác minh.</p>${link("/san-pham/"+id,"Xem sản phẩm",'class="text-link" data-record-switch')}` :
         link("/truy-xuat/"+id,"Truy xuất sản phẩm",'class="text-link" data-record-switch')}
-      <div class="record-actions"><a class="button button-secondary" href="https://ngdangkhoa0605-web.github.io/farm-trace/${encodeURIComponent(id)}.html">Xem nguồn và mã QR ↗</a>${saveButton(id)}</div>
+      <div class="record-actions"><details class="product-qr"><summary class="button button-secondary">Mã QR sản phẩm</summary>
+        <img loading="lazy" width="230" height="230" style="display:block;max-width:100%;height:auto;background:white" src="/khoa/api/products/${encodeURIComponent(id)}/qr.svg" alt="QR mở ${e(p.name)} trên Mùa Lành">
+        <a class="text-link" href="/khoa/api/products/${encodeURIComponent(id)}/qr.svg" download="${e(id)}.svg">Tải QR để in</a>
+      </details>${saveButton(id)}</div>
       ${id==="OCOP-SL-0061" ? plumJournal() : ""}
     </div></div>
     ${related.length ? "<h2>Cùng ngành hàng</h2>"+referenceGrid(related) : ""}
@@ -345,11 +348,18 @@ function checkoutPage() {
   if (state.cartError) return `${banner({ eyebrow: "THANH TOÁN", title: "Thông tin nhận hàng", intro: "Không thể kiểm tra giỏ hàng.", crumbs: ["Giỏ hàng", "Thanh toán"] })}<div class="container">${errorState(state.cartError, "retry-cart")}</div>`;
   if (!state.cart?.items?.length) return `${banner({ eyebrow: "THANH TOÁN", title: "Thông tin nhận hàng", intro: "Giỏ hàng hiện không có sản phẩm.", crumbs: ["Giỏ hàng", "Thanh toán"] })}<div class="container">${emptyState("Chưa có sản phẩm để thanh toán", "Thêm sản phẩm được API cung cấp trước khi tạo đơn.", link("/san-pham", "Quay lại danh mục", 'class="button button-secondary"'))}</div>`;
   const cart = state.cart;
-  return `${banner({ eyebrow: "THANH TOÁN AN TOÀN", title: "Giao hàng đến bạn", intro: "Chọn khu vực để xem phí giao hàng trước khi đặt đơn.", crumbs: ["Giỏ hàng", "Thanh toán"] })}<section class="container checkout-layout"><form class="checkout-form" data-form="checkout"><div class="form-card"><span class="eyebrow">01 / NGƯỜI NHẬN</span><h2>Thông tin giao hàng</h2><div class="form-grid"><label>Họ và tên<input name="recipient_name" value="${state.demo ? "Khách mua hàng" : e(state.user.full_name)}" ${state.demo ? "readonly" : ""} autocomplete="name" required maxlength="160"></label><label>Số điện thoại<input name="phone" ${state.demo ? 'value="Không yêu cầu" readonly' : ""} autocomplete="tel" inputmode="tel" required></label><label class="form-full">Địa chỉ nhận hàng<input name="address" ${state.demo ? 'value="Điểm nhận mẫu" readonly' : ""} autocomplete="street-address" required></label>${state.ghn ? ghnForm() : `<label>Khu vực<select name="region" required><option value="">Chọn khu vực</option>${state.shipping.map(r=>`<option value="${e(r.region)}">${e(r.region)}</option>`).join("")}</select><input type="hidden" name="expected_total"></label>`}</div></div><div class="form-card"><span class="eyebrow">02 / THANH TOÁN</span><h2>${state.liveBank ? "Chuyển khoản VietQR" : "Xác nhận đơn hàng"}</h2><div class="sandbox-note">${icon("shield", 20)}<p>${state.liveBank ? "Đây là giao dịch tiền thật. Kiểm tra người nhận và số tiền trước khi chuyển." : "Đặt thử miễn phí, không thu tiền và không gửi hàng."}</p></div><button class="button button-primary button-wide" type="submit" disabled id="submit-checkout">${state.busy ? "Đang tạo đơn…" : `${state.demo ? "Đặt thử" : "Tạo đơn và mở thanh toán"} ${icon("arrow", 17)}`}</button></div></form><aside class="cart-summary checkout-summary"><span class="eyebrow">TÓM TẮT</span><h2>Sản phẩm của bạn</h2><div class="checkout-items">${cart.items.map((item) => `<div><span>${e(item.product.name)} <small>× ${item.quantity}</small></span><strong>${formatVnd(item.line_total)}</strong></div>`).join("")}</div><div class="summary-row"><span>Tạm tính</span><strong>${formatVnd(cart.subtotal)}</strong></div>${state.voucher ? `<div class="summary-row discount"><span>Voucher ${e(state.voucher.code)}</span><strong>−${formatVnd(state.voucher.discount)}</strong></div>` : ""}<div class="summary-row"><span>Phí giao hàng</span><strong id="delivery-fee">—</strong></div><div class="summary-total"><span>Tổng thanh toán</span><strong id="order-total">—</strong></div><p class="summary-footnote">${state.shipping.length?"Chọn khu vực nhận hàng để tính phí.":"Chưa có biểu phí giao hàng. Vui lòng thử lại sau."}</p></aside></section>`;
+  return `${banner({ eyebrow: "THANH TOÁN AN TOÀN", title: "Giao hàng đến bạn", intro: "Chọn khu vực để xem phí giao hàng trước khi đặt đơn.", crumbs: ["Giỏ hàng", "Thanh toán"] })}<section class="container checkout-layout"><form class="checkout-form" data-form="checkout"><div class="form-card"><span class="eyebrow">01 / NGƯỜI NHẬN</span><h2>Thông tin giao hàng</h2><div class="form-grid"><label>Họ và tên<input name="recipient_name" value="${state.demo ? "Khách mua hàng" : e(state.user.full_name)}" ${state.demo ? "readonly" : ""} autocomplete="name" required maxlength="160"></label><label>Số điện thoại<input name="phone" ${state.demo ? 'value="Không yêu cầu" readonly' : ""} autocomplete="tel" inputmode="tel" required></label><label class="form-full">Địa chỉ nhận hàng<input name="address" ${state.demo ? 'value="Điểm nhận mẫu" readonly' : ""} autocomplete="street-address" required></label>${state.ghn ? ghnForm() : `<label>Khu vực<select name="region" required><option value="">Chọn khu vực</option>${state.shipping.map(r=>`<option value="${e(r.region)}">${e(r.region)}</option>`).join("")}</select><input type="hidden" name="expected_total"></label>`}</div></div><div class="form-card"><span class="eyebrow">02 / THANH TOÁN</span><h2>${state.trialBank ? "Kiểm thử VietQR qua payOS" : state.liveBank ? "Chuyển khoản VietQR" : "Xác nhận đơn hàng"}</h2><div class="sandbox-note">${icon("shield", 20)}<p>${state.trialBank ? "Tạo một yêu cầu thanh toán thật có hạn 10 phút. Chỉ xem mã, không chuyển tiền." : state.liveBank ? "Đây là giao dịch tiền thật. Kiểm tra người nhận và số tiền trước khi chuyển." : "Đặt thử miễn phí, không thu tiền và không gửi hàng."}</p></div><button class="button button-primary button-wide" type="submit" disabled id="submit-checkout">${state.busy ? "Đang tạo đơn…" : `${state.trialBank ? "Tạo mã payOS kiểm thử" : state.demo ? "Đặt thử" : "Tạo đơn và mở thanh toán"} ${icon("arrow", 17)}`}</button></div></form><aside class="cart-summary checkout-summary"><span class="eyebrow">TÓM TẮT</span><h2>Sản phẩm của bạn</h2><div class="checkout-items">${cart.items.map((item) => `<div><span>${e(item.product.name)} <small>× ${item.quantity}</small></span><strong>${formatVnd(item.line_total)}</strong></div>`).join("")}</div><div class="summary-row"><span>Tạm tính</span><strong>${formatVnd(cart.subtotal)}</strong></div>${state.voucher ? `<div class="summary-row discount"><span>Voucher ${e(state.voucher.code)}</span><strong>−${formatVnd(state.voucher.discount)}</strong></div>` : ""}<div class="summary-row"><span>Phí giao hàng</span><strong id="delivery-fee">—</strong></div><div class="summary-total"><span>Tổng thanh toán</span><strong id="order-total">—</strong></div><p class="summary-footnote">${state.ghn?"Chọn điểm đến rồi bấm Tính phí GHN.":state.shipping.length?"Chọn khu vực nhận hàng để tính phí.":"Chưa có biểu phí giao hàng. Vui lòng thử lại sau."}</p></aside></section>`;
 }
 
 function checkoutResult() {
   const { order, session, confirmation, error } = state.payment;
+  if (order.demo && order.payment_provider==="payos") {
+    return `<section class="container demo-pay"><h1>VietQR · payOS</h1>
+      <p>Đơn ${e(order.id)} · ${formatVnd(order.total)}</p>
+      <strong>Mã thanh toán thật. Chỉ kiểm tra hiển thị, không chuyển tiền.</strong>
+      ${session?.qr ? `<p>Yêu cầu có hạn 10 phút kể từ khi tạo.</p><img width="280" style="max-width:100%;background:white" alt="VietQR payOS kiểm thử" src="data:image/svg+xml;base64,${e(session.qr)}">` : ""}
+      <p role="status">${e(error?.message || "")}</p></section>`;
+  }
   if (order.demo) {
     const paid = confirmation?.payment_status === "paid";
     return `<section class="container demo-pay">
@@ -471,7 +481,7 @@ function ghnForm() {
   return `<label>Tỉnh/thành phố<select name="province" required></select></label>
     <label>Phường/xã<select name="ward" required></select></label>
     <input type="hidden" name="expected_total">
-    <div><p>Gửi địa chỉ nhận hàng cho GHN để tính phí giao hàng.</p>
+    <div><p>${state.demo ? "GHN chỉ báo phí theo phường/xã với kiện mẫu 500 g mỗi sản phẩm. Không tạo vận đơn." : "Gửi địa chỉ nhận hàng cho GHN để tính phí giao hàng."}</p>
     <button type="button" data-action="quote" class="button button-secondary">Tính phí GHN</button></div>`;
 }
 
@@ -544,7 +554,7 @@ function ordersPage() {
   if (state.ordersError) return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Không thể tải trạng thái.", crumbs: ["Đơn hàng"] })}<div class="container">${errorState(state.ordersError, "retry-orders")}</div>`;
   if (!state.orders.length) return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Đơn hàng của bạn sẽ xuất hiện tại đây.", crumbs: ["Đơn hàng"] })}<div class="container">${emptyState("Chưa có đơn hàng", "Hệ thống chưa trả về đơn nào cho tài khoản này.", link("/san-pham", "Khám phá sản phẩm", 'class="button button-primary"'))}</div>`;
   const statusLabels = { pending_payment: state.demo ? "Chờ xác nhận" : "Chờ thanh toán", payment_failed: state.demo ? "Cần xác nhận lại" : "Thanh toán thất bại", processing: "Đang xử lý", shipping: "Đang giao", completed: "Hoàn tất", cancelled: "Đã hủy" };
-  return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Trạng thái lấy trực tiếp từ hệ thống.", crumbs: ["Đơn hàng"] })}<section class="container order-list">${state.orders.map((order) => `<article class="order-card"><div class="order-card-head"><div><span class="eyebrow">MÃ ĐƠN</span><h2>${e(order.id)}</h2></div><span class="status-pill status-${e(order.status)}">${e(statusLabels[order.status] || order.status)}</span></div><div class="order-card-meta"><span>${e(new Date(order.ordered_at).toLocaleString("vi-VN"))}</span><span>${order.items?.length ?? ""} ${order.items?.length ? "sản phẩm" : ""}</span><strong>${formatVnd(order.total)}</strong></div><div class="order-card-foot"><span>${order.demo ? (order.payment_status==="paid" ? "Đã xác nhận" : "Chưa xác nhận")+" · Không thu tiền" : `Thanh toán · ${e(({paid:"Đã thanh toán",failed:"Thất bại",unpaid:"Chưa thanh toán"})[order.payment_status] || "Chưa cập nhật")}`}</span><button class="text-link" data-action="order-detail" data-order="${e(order.id)}">Xem chi tiết ${icon("arrow", 15)}</button></div>${order.demo ? demoShipping(order) : ""}${state.orderDetails?.[order.id] ? `<div class="order-details">${(state.orderDetails[order.id].items || []).map((item) => `<div><span>${e(item.product_name)} × ${item.quantity}</span><strong>${formatVnd(item.line_total)}</strong>${reviewForm(order,item)}</div>`).join("") || `<p>Chưa có thông tin sản phẩm.</p>`}${fulfillment(order)}${order.payment_status !== "paid" && ["pending_payment","payment_failed"].includes(order.status) ? `<button class="button button-secondary" data-action="resume-payment" data-order="${e(order.id)}">${order.demo ? "Xác nhận đặt thử" : "Mở thanh toán"}</button>` : ""}</div>` : ""}</article>`).join("")}</section>`;
+  return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Trạng thái lấy trực tiếp từ hệ thống.", crumbs: ["Đơn hàng"] })}<section class="container order-list">${state.orders.map((order) => `<article class="order-card"><div class="order-card-head"><div><span class="eyebrow">MÃ ĐƠN</span><h2>${e(order.id)}</h2></div><span class="status-pill status-${e(order.status)}">${e(statusLabels[order.status] || order.status)}</span></div><div class="order-card-meta"><span>${e(new Date(order.ordered_at).toLocaleString("vi-VN"))}</span><span>${order.items?.length ?? ""} ${order.items?.length ? "sản phẩm" : ""}</span><strong>${formatVnd(order.total)}</strong></div><div class="order-card-foot"><span>${order.demo ? (order.payment_status==="paid" ? "Đã xác nhận" : "Chưa xác nhận")+" · Không thu tiền" : `Thanh toán · ${e(({paid:"Đã thanh toán",failed:"Thất bại",unpaid:"Chưa thanh toán"})[order.payment_status] || "Chưa cập nhật")}`}</span><button class="text-link" data-action="order-detail" data-order="${e(order.id)}">Xem chi tiết ${icon("arrow", 15)}</button></div>${order.demo ? demoShipping(order) : ""}${state.orderDetails?.[order.id] ? `<div class="order-details">${(state.orderDetails[order.id].items || []).map((item) => `<div><span>${e(item.product_name)} × ${item.quantity}</span><strong>${formatVnd(item.line_total)}</strong>${reviewForm(order,item)}</div>`).join("") || `<p>Chưa có thông tin sản phẩm.</p>`}${fulfillment(order)}${order.payment_status !== "paid" && ["pending_payment","payment_failed"].includes(order.status) ? `<button class="button button-secondary" data-action="resume-payment" data-order="${e(order.id)}">${order.demo && order.payment_provider==="payos" ? "Xem mã payOS" : order.demo ? "Xác nhận đặt thử" : "Mở thanh toán"}</button>` : ""}</div>` : ""}</article>`).join("")}</section>`;
 }
 
 function articleCard(article, index = 0) {
@@ -785,6 +795,7 @@ async function handleSubmit(form, event) {
       successMessage = "Tài khoản đã được tạo.";
     } else if (form.dataset.form === "checkout") {
       const orderPayload = {
+        test_payos: state.trialBank === true,
         recipient_name: String(data.get("recipient_name") || "").trim(),
         phone: String(data.get("phone") || "").trim(),
         address: String(data.get("address") || "").trim(),
@@ -799,6 +810,7 @@ async function handleSubmit(form, event) {
       };
       if (state.voucher) orderPayload.voucher_code = state.voucher.code;
       const created = await api.createOrder(orderPayload, state.csrfToken);
+      if (created.order.payment_provider==="payos") state.trialBank=false;
       if (state.demo) await loadCatalog();
       state.payment = { order: created.order, session: null, confirmation: null };
       state.voucher = null;
@@ -995,11 +1007,10 @@ async function start() {
   await Promise.all([loadCatalog(), ...[
     ["references",api.khoaProducts], ["sales",api.sales], ["vouchers",api.vouchers], ["shipping",api.shipping], ["batches",api.khoaBatches]
   ].map(async ([key,load])=>{
-    try { const result=await load(); state[key]=result.items; if(key==="shipping") state.ghn=result.provider==="ghn"; }
+    try { const result=await load(); state[key]=result.items; if(key==="shipping") { state.ghn=result.provider==="ghn"; state.trialBank=result.trial_payos===true; } }
     catch { state[key+"Error"]=true; }
   })]);
   state.references = (state.references || []).map(displayRecord);
-  if (state.demo && state.user) await loadCart();
   await render();
   routeSideEffects();
   track("page_view", { article_id: path().startsWith("/blog/") ? path().split("/").at(-1) : undefined });
