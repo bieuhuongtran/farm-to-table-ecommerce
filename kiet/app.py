@@ -644,7 +644,7 @@ def register():
     email = str(data.get("email", "")).strip().lower()
     name = str(data.get("full_name", "")).strip()
     password = data.get("password", "")
-    if "@" not in email or len(email) > 191:
+    if "@" not in email or len(email) > 191 or email.endswith("@mualanh.example"):
         return json_error("Email không hợp lệ.")
     if not name or len(name) > 160:
         return json_error("Vui lòng nhập họ tên hợp lệ.")
@@ -973,11 +973,62 @@ def create_order():
         return json_error("Không thể tạo đơn hàng lúc này.", 500)
 
 
+@app.get("/api/management/dashboard")
+@roles_required("admin", "staff")
+def management_dashboard():
+    # Aggregate in MySQL. Do not return payment links, references or buyer details.
+    groups = db.session.query(Order.payment_provider, Order.payment_status, Order.status,
+                              db.func.count(Order.id), db.func.sum(Order.total)).group_by(
+                                  Order.payment_provider, Order.payment_status, Order.status).all()
+    summary = dict(orders=0, pending=0, confirmed=0, received=0, processing=0, shipping=0)
+    for provider, payment, status, count, amount in groups:
+        summary["orders"] += count
+        if status == "cancelled":
+            continue
+        if payment == "paid":
+            summary["confirmed"] += count
+            if provider == "payos" and not REPORT_DEMO:
+                summary["received"] += int(amount)
+        elif payment == "unpaid":
+            summary["pending"] += count
+        if status in ("processing", "shipping"):
+            summary[status] += count
+
+    query = Order.query
+    stage = request.args.get("stage")
+    if stage in ("processing", "shipping", "completed", "cancelled"):
+        query = query.filter_by(status=stage)
+    elif stage in ("paid", "failed", "unpaid"):
+        query = query.filter(Order.payment_status == stage, Order.status != "cancelled")
+    elif stage == "payos":
+        query = query.filter_by(payment_provider="payos")
+    code = request.args.get("code", "").strip()[:40]
+    if code:
+        query = query.filter(Order.id.contains(code, autoescape=True))
+    page = max(1, request.args.get("page", 1, type=int))
+    count = query.count()
+    page = min(page, max(1, (count+14)//15))
+    rows = query.order_by(Order.ordered_at.desc(), Order.id.desc()).offset((page-1)*15).limit(15).all()
+    lines = {o.id: [] for o in rows}
+    if lines:
+        for item in OrderItem.query.filter(OrderItem.order_id.in_(list(lines))).all():
+            lines[item.order_id].append(dict(name=item.product_name, quantity=item.quantity))
+    orders = [dict(id=o.id, date=o.ordered_at.isoformat()+"Z", total=o.total, fee=o.shipping_fee,
+                   status=o.status, payment=o.payment_status, provider=o.payment_provider, items=lines[o.id],
+                   can_ship=o.payment_status=="paid" and o.payment_provider==("sandbox-local" if REPORT_DEMO else "payos")
+                   and o.status in ("processing","shipping")) for o in rows]
+    products = [dict(id=p.id, sku=p.sku, name=p.name, price=selling_price(p), stock=p.stock_quantity,
+                     unit=p.unit, active=p.is_active) for p in Product.query.order_by(Product.name).all()]
+    response = jsonify(summary=summary, orders=orders, count=count, page=page, products=products, sample=REPORT_DEMO)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 @app.get("/api/orders")
 @login_required
 def list_orders():
     query = Order.query.order_by(Order.ordered_at.desc())
-    if g.current_user.role not in ("admin", "staff"):
+    if request.args.get("mine") == "1" or g.current_user.role not in ("admin", "staff"):
         query = query.filter_by(user_id=g.current_user.id)
     return jsonify(items=[order_json(o, include_items=False) for o in query.limit(100).all()])
 
@@ -992,18 +1043,23 @@ def get_order(order_id):
     return jsonify(order=order_json(order))
 
 
+@app.post("/api/demo/orders/<order_id>/advance")
 @app.patch("/api/orders/<order_id>/status")
 @roles_required("admin", "staff")
 def update_order_status(order_id):
     data = request.get_json(silent=True) or {}
-    allowed = {"processing", "shipping", "completed", "cancelled"}
+    legacy = request.method == "POST"
+    if legacy and not REPORT_DEMO:
+        return json_error("Không có vận đơn thử.", 404)
+    allowed = {"shipping", "completed"} if legacy else {"shipping", "completed", "cancelled"}
     if data.get("status") not in allowed: return json_error("Trạng thái đơn hàng không hợp lệ.")
     order = db.session.execute(db.select(Order).where(Order.id == order_id).with_for_update()).scalar_one_or_none()
     if not order: return json_error("Không tìm thấy đơn hàng.", 404)
     if order.status == "completed" or order.status == "cancelled": return json_error("Đơn đã ở trạng thái kết thúc.", 409)
     if data["status"] != "cancelled" and order.payment_status != "paid": return json_error("Đơn chưa được thanh toán.", 409)
-    if data["status"] in ("shipping","completed") and order.payment_provider != "payos":
-        return json_error("Không giao đơn mô phỏng.", 409)
+    provider = "sandbox-local" if REPORT_DEMO else "payos"
+    if data["status"] in ("shipping","completed") and order.payment_provider != provider:
+        return json_error("Đơn không đủ điều kiện giao hàng.", 409)
     if data["status"] != "cancelled" and {"processing":"shipping","shipping":"completed"}.get(order.status) != data["status"]:
         return json_error("Chuyển trạng thái không hợp lệ.", 409)
     if data["status"] == "cancelled":
@@ -1191,7 +1247,7 @@ def create_sandbox_payment():
     data = request.get_json(silent=True) or {}
     order = Order.query.filter_by(id=str(data.get("order_id", ""))).with_for_update().first()
     if not order: return json_error("Không tìm thấy đơn hàng.", 404)
-    if order.user_id != g.current_user.id and g.current_user.role not in ("admin", "staff"):
+    if order.user_id != g.current_user.id:
         return json_error("Bạn không có quyền thanh toán đơn này.", 403)
     if not can_pay(order.status, order.payment_status):
         return json_error("Đơn không còn chờ thanh toán.", 409)
@@ -1231,7 +1287,7 @@ def confirm_sandbox_payment():
         return json_error("Thiếu mã phiên.")
     order = Order.query.filter_by(payment_reference=reference, payment_provider="sandbox-local").with_for_update().first()
     if not order: return json_error("Không tìm thấy phiên Sandbox.", 404)
-    if order.user_id != g.current_user.id and g.current_user.role not in ("admin", "staff"):
+    if order.user_id != g.current_user.id:
         return json_error("Bạn không có quyền xác nhận phiên này.", 403)
     if not can_pay(order.status, order.payment_status):
         return json_error("Đơn không còn chờ thanh toán.", 409)
@@ -1386,23 +1442,6 @@ def demo_guest():
     return jsonify(demo=True)
 
 
-@app.post("/api/demo/orders/<order_id>/advance")
-@login_required
-def advance_demo(order_id):
-    if not REPORT_DEMO:
-        return json_error("Không có vận đơn demo.", 404)
-    order = Order.query.filter_by(id=order_id, user_id=g.current_user.id,
-                                  payment_provider="sandbox-local", payment_status="paid").with_for_update().first()
-    if not order:
-        return json_error("Không tìm thấy đơn demo đã thanh toán.", 404)
-    target = {"processing":"shipping", "shipping":"completed"}.get(order.status)
-    if not target or (request.get_json(silent=True) or {}).get("status") != target:
-        return json_error("Trạng thái vận chuyển đã thay đổi.", 409)
-    order.status = target
-    db.session.commit()
-    return jsonify(order=order_json(order))
-
-
 @app.get("/api/catalog/stock/<sku>")
 def stock_by_sku(sku):
     # Read-only endpoint used by the static QR pages. Never expose customer data.
@@ -1416,6 +1455,18 @@ def stock_by_sku(sku):
     response.headers["Access-Control-Allow-Origin"] = "https://ngdangkhoa0605-web.github.io"
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
+def seed_report_manager():
+    # Provision only a new staff identity. Never elevate an existing registration.
+    password_hash = os.getenv("REPORT_MANAGER_PASSWORD_HASH", "")
+    if not password_hash.startswith("scrypt:") or len(password_hash) > 255:
+        return
+    email = "quanly@mualanh.example"
+    if User.query.filter_by(email=email).first() is None:
+        db.session.add(User(email=email, full_name="Quản lý Mùa Lành", role="staff",
+                            password_hash=password_hash))
+        db.session.commit()
 
 
 def seed_report():
@@ -1456,6 +1507,7 @@ with app.app_context():
     db.create_all()
     if REPORT_DEMO:
         seed_report()
+        seed_report_manager()
     # Create integration views only when absent; views are read-only for consumers.
     dialect = db.engine.dialect.name
     view_sql = [

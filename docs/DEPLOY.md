@@ -61,3 +61,11 @@ Chỉ quản trị viên triển khai được cấu hình `CHECKOUT_TEST_OWNER_
 - Lưu `GHN_TOKEN` và `GHN_SHOP_ID` trong Render Environment để người kiểm thử tra địa chỉ và phí cho kiện mẫu 500 g mỗi sản phẩm. Không gửi lệnh tạo vận đơn.
 - Khi có thêm `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`, tải lại trang. Chỉ tài khoản được chọn có thể tạo một đơn payOS. Yêu cầu có thời hạn 10 phút, không tự gửi lại khi mất phản hồi. Dừng ở mã thanh toán, không chuyển tiền. Nếu đã gửi yêu cầu nhưng không thấy mã, kiểm tra kênh trước khi xử lý.
 - Gỡ biến chọn chủ đơn sau kiểm thử. Không dùng chế độ này để thu tiền, đối soát hoặc giao hàng. Đơn thử giữ số lượng trong kho mẫu.
+
+### Phân quyền cửa hàng
+
+- Tài khoản tự đăng ký luôn là khách hàng. Khách xem đơn của mình ở `/don-hang`, đặt thử và đánh giá sau khi giao xong.
+- Nhân viên và quản trị viên vào `/quan-ly` để tra cứu đơn, lọc thanh toán, kiểm kê, điều chỉnh tồn kho có lý do và chuyển đơn đã xác nhận từ đóng gói sang đang giao rồi hoàn tất. Hai API chuyển trạng thái dùng cùng quy tắc phân quyền. Các biểu đồ nằm ở `/khoa/#analytics`.
+- Giá trị đơn thử đã xác nhận không phải tiền thực thu. Mã payOS kiểm thử chưa đối soát không được giao và không tính doanh thu.
+- Để tạo nhân viên mẫu một lần trong bản báo cáo, lưu giá trị do Werkzeug `generate_password_hash` với scrypt tạo từ mật khẩu ngẫu nhiên vào `REPORT_MANAGER_PASSWORD_HASH` trên Render. Khởi động ứng dụng rồi gỡ biến sau khi kiểm tra đăng nhập. Không ghi mật khẩu hay giá trị băm vào Git. Ứng dụng không nâng quyền hay thay mật khẩu của tài khoản sẵn có.
+- Chạy `python kiet/check_report_mysql.py` để kiểm tra quyền tài khoản, dashboard, các trạng thái đơn và giới hạn thanh toán trong schema MySQL tạm.

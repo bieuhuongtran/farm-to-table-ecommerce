@@ -1,3 +1,4 @@
+import { mountManagement } from "./management.mjs";
 import { byId, photos } from "./photos.mjs";
 import { groups, displayRecord, readSaved } from "./market.mjs";
 const saved = readSaved();
@@ -64,15 +65,15 @@ function header() {
     <header class="site-header"><div class="container header-inner">
       ${link("/", `<span class="brand-icon">${icon("leaf", 24)}</span><span class="brand-name">Mùa<span>Lành</span><small>FARM TO TABLE</small></span>`, 'class="brand"')}
       <nav class="desktop-nav" aria-label="Điều hướng chính">${link("/san-pham", "Sản phẩm", `class="${active("/san-pham")}"`)}${link("/truy-xuat", "Truy xuất", `class="${active("/truy-xuat")}"`)}${link("/blog", "Câu chuyện", `class="${active("/blog")}"`)}${link("/uu-dai", "Ưu đãi", `class="${active("/uu-dai")}"`)}</nav>
-      <div class="header-actions">${link("/san-pham?saved=1",icon("heart"),'class="icon-button" aria-label="Đã yêu thích"')}<button class="icon-button search-shortcut" data-action="focus-search" aria-label="Tìm kiếm">${icon("search")}</button>${link("/gio-hang", `${icon("bag")}<span class="bag-count">${cartCount}</span>`, `class="bag-link ${active("/gio-hang")}" aria-label="Giỏ hàng, ${cartCount} sản phẩm"`)}${state.user ? `<button class="account-pill" data-link-href="/don-hang">${icon("heart", 16)}<span>${e(state.user.full_name.split(" ").at(-1))}</span></button>` : link("/dang-nhap", "Đăng nhập", 'class="login-link"')}
+      <div class="header-actions">${link("/san-pham?saved=1",icon("heart"),'class="icon-button" aria-label="Đã yêu thích"')}<button class="icon-button search-shortcut" data-action="focus-search" aria-label="Tìm kiếm">${icon("search")}</button>${link("/gio-hang", `${icon("bag")}<span class="bag-count">${cartCount}</span>`, `class="bag-link ${active("/gio-hang")}" aria-label="Giỏ hàng, ${cartCount} sản phẩm"`)}${state.user ? `<button class="account-pill" data-link-href="${manager()?"/quan-ly":"/don-hang"}">${icon("heart", 16)}<span>${manager()?"Quản lý":e(state.user.full_name.split(" ").at(-1))}</span></button>` : link("/dang-nhap", "Đăng nhập", 'class="login-link"')}
       <button class="icon-button mobile-menu-button" data-action="menu" aria-label="Mở menu">${icon("menu")}</button></div>
-    </div><nav class="mobile-nav" aria-label="Điều hướng di động" hidden>${link("/san-pham", "Sản phẩm")}${link("/truy-xuat", "Truy xuất")}${link("/blog", "Câu chuyện")}${link("/uu-dai", "Ưu đãi")}${link(state.user ? "/don-hang" : "/dang-nhap", state.user ? "Đơn hàng" : "Đăng nhập")}</nav></header>`;
+    </div><nav class="mobile-nav" aria-label="Điều hướng di động" hidden>${link("/san-pham", "Sản phẩm")}${link("/truy-xuat", "Truy xuất")}${link("/blog", "Câu chuyện")}${link("/uu-dai", "Ưu đãi")}${manager()?link("/quan-ly","Quản lý"):""}${link(state.user ? "/don-hang" : "/dang-nhap", state.user ? "Đơn hàng" : "Đăng nhập")}</nav></header>`;
 }
 
 function footer() {
   return `<footer class="site-footer"><div class="container footer-grid"><div class="footer-brand"><a data-link href="/" class="brand"><span class="brand-icon">${icon("leaf", 24)}</span><span class="brand-name">Mùa<span>Lành</span><small>FARM TO TABLE</small></span></a><p>Một trải nghiệm mua sắm nông sản đang được hoàn thiện dựa trên dữ liệu có nguồn.</p><span class="footer-source">Thông tin chưa có nguồn xác nhận sẽ không được trình bày như dữ liệu thật.</span></div>
     <div><h3>Khám phá</h3>${link("/san-pham", "Danh mục sản phẩm")}${link("/truy-xuat", "Tra cứu QR")}${link("/uu-dai", "Chương trình ưu đãi")}</div>
-    <div><h3>Đồng hành</h3>${link("/nguoi-ban", "Kênh người bán")}${link("/blog", "Cẩm nang")}${link("/don-hang", "Theo dõi đơn hàng")}${link("/dang-nhap", "Tài khoản")}</div>
+    <div><h3>Đồng hành</h3>${link("/nguoi-ban", "Kênh người bán")}${link("/blog", "Cẩm nang")}${link("/don-hang", "Theo dõi đơn hàng")}${manager()?link("/quan-ly","Quản lý cửa hàng"):""}${state.user?'<button data-action="logout">Đăng xuất</button>':link("/dang-nhap","Tài khoản")}</div>
     <div class="footer-help"><span class="eyebrow">MINH BẠCH TỪ DỮ LIỆU</span><p>Thông tin nguồn, lô hàng và trạng thái giao dịch chỉ xuất hiện khi API tương ứng cung cấp bản ghi.</p></div></div><div class="container footer-bottom"><span>© 2026 Mùa Lành</span><span>Website học phần • Bản MVP</span></div></footer>`;
 }
 
@@ -393,7 +394,7 @@ function checkoutResult() {
 function authPage(register = false) {
   const title = register ? "Tạo tài khoản" : "Chào bạn trở lại";
   const intro = register ? "Đăng ký để lưu giỏ hàng và theo dõi đơn." : "Đăng nhập để tiếp tục mua sắm và theo dõi đơn hàng.";
-  return `<section class="auth-section"><div class="auth-art"><img class="auth-art-image" src="/assets/images/home-hero.webp" srcset="/assets/images/home-hero-480.webp 480w, /assets/images/home-hero-800.webp 800w, /assets/images/home-hero-1280.webp 1280w" sizes="(max-width: 680px) 100vw, 50vw" alt="Rau củ và rau thơm trong giỏ, ảnh minh họa" fetchpriority="high" decoding="async"><div class="auth-art-copy"><span class="eyebrow">MÙA LÀNH • MUA SẮM CÓ THÔNG TIN</span><h2>Chọn điều lành,<br><em>mỗi ngày.</em></h2><p>Ảnh minh họa, không đại diện cho nhà cung cấp hoặc sản phẩm cụ thể.</p></div></div><div class="auth-panel"><div class="auth-form-wrap"><span class="eyebrow">${register ? "BẮT ĐẦU CÙNG MÙA LÀNH" : "TÀI KHOẢN CỦA BẠN"}</span><h1>${title}</h1><p>${intro}</p><form data-form="${register ? "register" : "login"}" class="auth-form">${register ? `<label>Họ và tên<input name="full_name" autocomplete="name" required maxlength="160"></label>` : ""}<label>Email<input type="email" name="email" autocomplete="email" required></label><label>Mật khẩu<input type="password" name="password" autocomplete="${register ? "new-password" : "current-password"}" minlength="8" required></label>${register ? `<small class="form-help">Mật khẩu cần ít nhất 8 ký tự.</small>` : ""}<button class="button button-primary button-wide" type="submit" ${state.busy ? "disabled" : ""}>${state.busy ? "Đang xử lý…" : (register ? "Tạo tài khoản" : "Đăng nhập")}</button></form><div class="auth-switch">${register ? `Đã có tài khoản? ${link("/dang-nhap", "Đăng nhập")}` : `Chưa có tài khoản? ${link("/dang-ky", "Đăng ký")}`}</div><div class="auth-secure">${icon("shield", 17)} Phiên đăng nhập được xử lý bởi backend Kiệt.</div></div></div></section>`;
+  return `<section class="auth-section"><div class="auth-art"><img class="auth-art-image" src="/assets/images/home-hero.webp" srcset="/assets/images/home-hero-480.webp 480w, /assets/images/home-hero-800.webp 800w, /assets/images/home-hero-1280.webp 1280w" sizes="(max-width: 680px) 100vw, 50vw" alt="Rau củ và rau thơm trong giỏ, ảnh minh họa" fetchpriority="high" decoding="async"><div class="auth-art-copy"><span class="eyebrow">MÙA LÀNH • MUA SẮM CÓ THÔNG TIN</span><h2>Chọn điều lành,<br><em>mỗi ngày.</em></h2><p>Ảnh minh họa, không đại diện cho nhà cung cấp hoặc sản phẩm cụ thể.</p></div></div><div class="auth-panel"><div class="auth-form-wrap"><span class="eyebrow">${register ? "BẮT ĐẦU CÙNG MÙA LÀNH" : "TÀI KHOẢN CỦA BẠN"}</span><h1>${title}</h1><p>${intro}</p><form data-form="${register ? "register" : "login"}" class="auth-form">${register ? `<label>Họ và tên<input name="full_name" autocomplete="name" required maxlength="160"></label>` : ""}<label>Email<input type="email" name="email" autocomplete="email" required></label><label>Mật khẩu<input type="password" name="password" autocomplete="${register ? "new-password" : "current-password"}" minlength="8" required></label>${register ? `<small class="form-help">Mật khẩu cần ít nhất 8 ký tự.</small>` : ""}<button class="button button-primary button-wide" type="submit" ${state.busy ? "disabled" : ""}>${state.busy ? "Đang xử lý…" : (register ? "Tạo tài khoản" : "Đăng nhập")}</button></form><div class="auth-switch">${register ? `Đã có tài khoản? ${link("/dang-nhap", "Đăng nhập")}` : `Chưa có tài khoản? ${link("/dang-ky", "Đăng ký")}`}</div><div class="auth-secure">${icon("shield", 17)} Quyền truy cập được xác định theo tài khoản.</div></div></div></section>`;
 }
 
 function manager() {
@@ -442,21 +443,14 @@ function reviewForm(order,item) {
 }
 
 function demoShipping(order) {
-  if (!order.tracking) return "";
-  const next = {processing:"shipping", shipping:"completed"}[order.status];
+  if (!order.tracking || order.status==="cancelled") return "";
+
   const index = ["processing","shipping","completed"].indexOf(order.status);
   return `<section class="demo-ship"><strong>Đơn thử · ${e(order.tracking)}</strong>
     <p>${e(order.region)} · Phí ${formatVnd(order.shipping_fee)}</p>
     <ol>${["Đang đóng gói","Đang giao","Đã nhận hàng"].map((label,i)=>`<li class="${i<=index?"done":""}">${label}</li>`).join("")}</ol>
-    ${next ? `<button class="button button-primary" data-action="demo-ship" data-id="${e(order.id)}" data-status="${next}">${next==="shipping"?"Chuyển sang đang giao":"Xác nhận đã nhận"}</button>` : "Đơn thử đã hoàn tất. Xem chi tiết để đánh giá."}
+    ${order.status==="completed" ? "Đơn thử đã hoàn tất. Xem chi tiết để đánh giá." : ""}
   </section>`;
-}
-
-function fulfillment(order) {
-  if (!manager() || order.payment_provider!=="payos" || order.payment_status!=="paid") return "";
-  const next = {processing:"shipping",shipping:"completed"}[order.status];
-  return `<p>${e(order.recipient_name)} · ${e(order.phone)} · ${e(order.address)} · ${e(order.region)}</p>`+
-    (next ? `<button class="button button-secondary" data-action="transition" data-id="${e(order.id)}" data-status="${next}">${next==="shipping"?"Đã bàn giao vận chuyển":"Xác nhận đã giao"}</button>` : "");
 }
 
 async function submitOperations(form, data) {
@@ -529,15 +523,7 @@ async function operate(button) {
       form.querySelector("#submit-checkout").disabled=false;
       return;
     }
-    if (action==="demo-ship") {
-      const {order}=await api.advance(id,status,state.csrfToken);
-      state.orders=state.orders.map(o=>o.id===id?order:o);
-      state.orderDetails[id]=order;
-    } else if (action==="transition") {
-      await api.moveOrder(id,status,state.csrfToken);
-      state.ordersStatus="";
-      state.orderDetails={};
-    } else {
+    if (action==="publish" && manager()) {
       await api.publish(id,active==="true",state.csrfToken);
       state.sellerRows=(await api.seller()).items;
       await loadCatalog();
@@ -554,7 +540,7 @@ function ordersPage() {
   if (state.ordersError) return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Không thể tải trạng thái.", crumbs: ["Đơn hàng"] })}<div class="container">${errorState(state.ordersError, "retry-orders")}</div>`;
   if (!state.orders.length) return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Đơn hàng của bạn sẽ xuất hiện tại đây.", crumbs: ["Đơn hàng"] })}<div class="container">${emptyState("Chưa có đơn hàng", "Hệ thống chưa trả về đơn nào cho tài khoản này.", link("/san-pham", "Khám phá sản phẩm", 'class="button button-primary"'))}</div>`;
   const statusLabels = { pending_payment: state.demo ? "Chờ xác nhận" : "Chờ thanh toán", payment_failed: state.demo ? "Cần xác nhận lại" : "Thanh toán thất bại", processing: "Đang xử lý", shipping: "Đang giao", completed: "Hoàn tất", cancelled: "Đã hủy" };
-  return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Trạng thái lấy trực tiếp từ hệ thống.", crumbs: ["Đơn hàng"] })}<section class="container order-list">${state.orders.map((order) => `<article class="order-card"><div class="order-card-head"><div><span class="eyebrow">MÃ ĐƠN</span><h2>${e(order.id)}</h2></div><span class="status-pill status-${e(order.status)}">${e(statusLabels[order.status] || order.status)}</span></div><div class="order-card-meta"><span>${e(new Date(order.ordered_at).toLocaleString("vi-VN"))}</span><span>${order.items?.length ?? ""} ${order.items?.length ? "sản phẩm" : ""}</span><strong>${formatVnd(order.total)}</strong></div><div class="order-card-foot"><span>${order.demo ? (order.payment_status==="paid" ? "Đã xác nhận" : "Chưa xác nhận")+" · Không thu tiền" : `Thanh toán · ${e(({paid:"Đã thanh toán",failed:"Thất bại",unpaid:"Chưa thanh toán"})[order.payment_status] || "Chưa cập nhật")}`}</span><button class="text-link" data-action="order-detail" data-order="${e(order.id)}">Xem chi tiết ${icon("arrow", 15)}</button></div>${order.demo ? demoShipping(order) : ""}${state.orderDetails?.[order.id] ? `<div class="order-details">${(state.orderDetails[order.id].items || []).map((item) => `<div><span>${e(item.product_name)} × ${item.quantity}</span><strong>${formatVnd(item.line_total)}</strong>${reviewForm(order,item)}</div>`).join("") || `<p>Chưa có thông tin sản phẩm.</p>`}${fulfillment(order)}${order.payment_status !== "paid" && ["pending_payment","payment_failed"].includes(order.status) ? `<button class="button button-secondary" data-action="resume-payment" data-order="${e(order.id)}">${order.demo && order.payment_provider==="payos" ? "Xem mã payOS" : order.demo ? "Xác nhận đặt thử" : "Mở thanh toán"}</button>` : ""}</div>` : ""}</article>`).join("")}</section>`;
+  return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Theo dõi đơn hàng và tiến độ giao hàng.", crumbs: ["Đơn hàng"] })}<section class="container order-list">${state.orders.map((order) => `<article class="order-card"><div class="order-card-head"><div><span class="eyebrow">MÃ ĐƠN</span><h2>${e(order.id)}</h2></div><span class="status-pill status-${e(order.status)}">${e(statusLabels[order.status] || order.status)}</span></div><div class="order-card-meta"><span>${e(new Date(order.ordered_at).toLocaleString("vi-VN"))}</span><span>${order.items?.length ?? ""} ${order.items?.length ? "sản phẩm" : ""}</span><strong>${formatVnd(order.total)}</strong></div><div class="order-card-foot"><span>${order.demo && order.payment_provider==="payos" ? "payOS · Chưa đối soát" : order.demo ? (order.payment_status==="paid" ? "Đã xác nhận" : "Chưa xác nhận")+" · Không thu tiền" : `Thanh toán · ${e(({paid:"Đã thanh toán",failed:"Thất bại",unpaid:"Chưa thanh toán"})[order.payment_status] || "Chưa cập nhật")}`}</span><button class="text-link" data-action="order-detail" data-order="${e(order.id)}">Xem chi tiết ${icon("arrow", 15)}</button></div>${order.demo ? demoShipping(order) : ""}${state.orderDetails?.[order.id] ? `<div class="order-details">${(state.orderDetails[order.id].items || []).map((item) => `<div><span>${e(item.product_name)} × ${item.quantity}</span><strong>${formatVnd(item.line_total)}</strong>${reviewForm(order,item)}</div>`).join("") || `<p>Chưa có thông tin sản phẩm.</p>`}${order.payment_status !== "paid" && ["pending_payment","payment_failed"].includes(order.status) ? `<button class="button button-secondary" data-action="resume-payment" data-order="${e(order.id)}">${order.demo && order.payment_provider==="payos" ? "Xem mã payOS" : order.demo ? "Xác nhận đặt thử" : "Mở thanh toán"}</button>` : ""}</div>` : ""}</article>`).join("")}</section>`;
 }
 
 function articleCard(article, index = 0) {
@@ -640,7 +626,12 @@ async function render() {
   state.notice = "";
   const current = path();
   let content;
-  if (current === "/nguoi-ban") content = sellerPage();
+  if (current === "/quan-ly") {
+    content = manager() ? '<div class="container management"></div>' :
+      emptyState("Khu vực quản lý", "Chỉ quản trị viên và nhân viên được cấp quyền mới có thể truy cập.",
+        link("/dang-nhap?next=/quan-ly","Đăng nhập quản lý",'class="button button-primary"'));
+  }
+  else if (current === "/nguoi-ban") content = sellerPage();
   else if (current === "/") content = homePage();
   else if (current === "/san-pham") content = catalogPage();
   else if (state.demo && /^\/san-pham\/\d+$/.test(current) && byId[state.products.find(p=>String(p.id)===current.split("/").at(-1))?.sku]) {
@@ -676,10 +667,12 @@ async function render() {
   else if (current.startsWith("/trace/")) content = tracePage(decodeURIComponent(current.slice("/trace/".length)));
   else content = notFoundPage();
   shell(content);
+  if (current === "/quan-ly" && manager()) mountManagement(app.querySelector(".management"),state.csrfToken,loadCatalog);
   const province = app.querySelector("select[name=province]");
   if (province) loadLocations(province);
   document.title = current.startsWith("/blog/") ? `${articleBySlug(decodeURIComponent(current.slice(6)))?.title || "Cẩm nang"} — Mùa Lành` : `${current === "/" ? "Nông sản theo mùa" : current === "/san-pham" ? "Sản phẩm" : current === "/truy-xuat" ? "Tra cứu nguồn gốc" : current === "/gio-hang" ? "Giỏ hàng" : current === "/thanh-toan" ? "Thanh toán" : current === "/don-hang" ? "Theo dõi đơn hàng" : current === "/blog" ? "Cẩm nang" : current === "/uu-dai" ? "Ưu đãi" : "Tài khoản"} — Mùa Lành`;
   if (current.startsWith("/san-pham/") || current.startsWith("/truy-xuat/") || current.startsWith("/trace/")) document.title = (document.querySelector("main h1")?.textContent || "Sản phẩm")+" — Mùa Lành";
+  if (current === "/quan-ly") document.title="Quản lý cửa hàng — Mùa Lành";
   if (current === "/nguoi-ban") document.title = "Kênh người bán — Mùa Lành";
   const description = document.querySelector('meta[name="description"]');
   const pageDescription = current.startsWith("/blog/") ? articleBySlug(decodeURIComponent(current.slice(6)))?.description || "Cẩm nang Mùa Lành" : "Khám phá nông sản theo mùa, thông tin minh bạch và hành trình truy xuất từ dữ liệu được cung cấp.";
@@ -721,6 +714,9 @@ async function refreshSession() {
   state.voucherCode = "";
   state.orderDetails = {};
   state.sellerRows = null;
+  state.orders = [];
+  state.ordersError = null;
+  state.payment = null;
   state.user = data.user;
   state.csrfToken = data.csrf_token;
   state.cartStatus = "idle";
@@ -785,7 +781,7 @@ async function handleSubmit(form, event) {
     if (form.dataset.form === "login") {
       await api.login({ email: data.get("email"), password: data.get("password") });
       await refreshSession();
-      const next = new URLSearchParams(location.search).get("next") || "/don-hang";
+      const next = new URLSearchParams(location.search).get("next") || (manager()?"/quan-ly":"/don-hang");
       navigate(next.startsWith("/") && !next.startsWith("//") ? next : "/don-hang");
       successMessage = "Đăng nhập thành công.";
     } else if (form.dataset.form === "register") {
@@ -860,7 +856,13 @@ app.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-action]");
   if (!button) return;
   const action = button.dataset.action;
-  if (["publish","transition","quote","demo-ship"].includes(action)) return operate(button);
+  if (action==="logout") {
+    button.disabled=true;
+    try { await api.logout(state.csrfToken); location.replace("/dang-nhap"); }
+    catch(err) { button.disabled=false; setNotice(err.message,"error"); }
+    return;
+  }
+  if (["publish","quote"].includes(action)) return operate(button);
   if (action === "more") {
     history.replaceState({}, "", "/san-pham?"+button.dataset.query);
     await render();

@@ -6,6 +6,7 @@ import sys
 from unittest.mock import patch
 
 import pymysql
+from werkzeug.security import generate_password_hash
 from werkzeug.test import Client
 from werkzeug.wrappers import Response
 
@@ -18,9 +19,9 @@ def exercise():
     origin = "https://localhost"
     headers = {}
 
-    def call(path, body=None, expected=200):
+    def call(path, body=None, expected=200, method=None):
         response = client.open(path, base_url=origin, headers=headers,
-                               method="GET" if body is None else "POST", json=body)
+                               method=method or ("GET" if body is None else "POST"), json=body)
         assert response.status_code == expected, (path, response.status_code, response.json)
         return response.json
 
@@ -28,6 +29,8 @@ def exercise():
     assert catalog["report_demo"] and catalog["payment_mode"] == "sandbox"
     assert catalog["count"] == 87 and call("/khoa/api/health")["database"] == "mysql"
     call("/khoa/api/dashboard", expected=403)
+    dashboard = "/api/management/dashboard"
+    call(dashboard, expected=401)
     product = catalog["items"][0]
     stock_path = "/api/catalog/stock/"+product["sku"]
     assert call(stock_path)["quantity"] == product["stock_quantity"]
@@ -55,7 +58,12 @@ def exercise():
     assert call(stock_path)["quantity"] == product["stock_quantity"]-2
     oid = order["id"]
     advance = "/api/demo/orders/" + oid + "/advance"
-    call(advance, {"status":"shipping"}, 404)
+    update = "/api/orders/"+oid+"/status"
+    call(advance, {"status":"shipping"}, 403)
+    call(update, {"status":"shipping"}, 403, "PATCH")
+    call(dashboard, expected=403)
+    call("/khoa/api/dashboard", expected=403)
+    call("/api/inventory/adjust", {"product_id":product["id"], "change_quantity":1, "reason":"test"}, 403)
     for outcome in ["failed","success"]:
         payment = call("/api/payments/sandbox/session", {"order_id":oid})
         assert payment["demo_qr"] and payment["amount"] == order["total"]
@@ -63,11 +71,28 @@ def exercise():
         result = call("/api/payments/sandbox/confirm", data)["order"]
         assert result["payment_status"] == ("paid" if outcome=="success" else "failed")
     call("/api/payments/sandbox/confirm", data, 409)
+    call(advance, {"status":"shipping"}, 403)
+    call(update, {"status":"shipping"}, 403, "PATCH")
+    customer, customer_headers = client, headers
+    client, headers = Client(application, Response), {}
+    call("/api/auth/login", dict(email="quanly@mualanh.example", password=staff_password))
+    staff = call("/api/auth/me")
+    assert staff["user"]["role"] == "staff"
+    headers["X-CSRF-Token"] = staff["csrf_token"]
+    assert call("/api/orders?mine=1")["items"] == []
+    call("/khoa/api/dashboard")
+    report = call(dashboard)
+    assert len(report["products"]) == 87 and report["summary"]["processing"] == 1
+    assert report["summary"]["received"] == 0 and report["orders"][0]["can_ship"]
+    call("/api/payments/sandbox/session", {"order_id":oid}, 403)
     call(advance, {"status":"completed"}, 409)
     for status in ["shipping","completed"]:
-        result = call(advance, {"status":status})["order"]
+        result = call(update, {"status":status}, method="PATCH")["order"]
         assert result["tracking"] == "GHN-THU-"+oid and result["status"] == status
     call(advance, {"status":"completed"}, 409)
+    operator, operator_headers = client, headers
+    client, headers = customer, customer_headers
+    assert call("/api/orders/"+oid)["order"]["status"]=="completed"
     call("/api/reviews", dict(order_id=oid, product_id=product["id"], rating=5), 201)
     with commerce.app.app_context():
         assert commerce.CommerceEvent.query.filter_by(event_name="purchase").count() == 1
@@ -106,11 +131,19 @@ def exercise():
         headers["X-CSRF-Token"] = call("/api/auth/me")["csrf_token"]
         call("/api/orders", body, 403)
         call("/api/payments/payos/session", req, 503)
+    client, headers = operator, operator_headers
+    report = call(dashboard+"?stage=payos")
+    assert report["count"] == 1 and not report["orders"][0]["can_ship"]
+    assert report["summary"]["received"] == 0 and report["summary"]["pending"] == 1
+    call("/api/orders/"+test["id"]+"/status", {"status":"shipping"}, 409, "PATCH")
+    call("/api/auth/logout", {})
+    call(dashboard, expected=401)
     with commerce.app.app_context():
         commerce.db.engine.dispose()
 
 
 if __name__ == "__main__":
+    staff_password = secrets.token_urlsafe(24)
     name = "report_test_" + secrets.token_hex(8)
     host = "127.0.0.1"
     port = int(os.environ.get("DB_PORT", "3306"))
@@ -121,6 +154,7 @@ if __name__ == "__main__":
             with patch.dict(os.environ, DB_HOST=host, DB_NAME=name, DATABASE_URL="", DB_TLS="0",
                             SECRET_KEY=secrets.token_hex(32), KHOA_ADMIN_TOKEN=secrets.token_hex(32),
                             RENDER_EXTERNAL_URL="https://localhost", PAYMENT_MODE="payos",
+                            REPORT_MANAGER_PASSWORD_HASH=generate_password_hash(staff_password),
                             GHN_TOKEN="blocked", GHN_SHOP_ID="blocked"), \
                     patch("httpx.request", side_effect=AssertionError) as carrier, \
                     patch("payos.PayOS", side_effect=AssertionError) as bank:
