@@ -70,8 +70,8 @@ TABLE_PREFIX = "kiet_demo_" if REPORT_DEMO else "kiet_"
 if REPORT_DEMO:
     app.config["SESSION_COOKIE_NAME"] = "mualanh_report"
     os.environ["SHIPPING_RATES_JSON"] = json.dumps({
-        "GHN demo · Nội tỉnh": 15500, "GHN demo · Liên tỉnh": 29000,
-        "GHN demo · Giao nhanh": 42000})
+        "GHN · Nội tỉnh": 15500, "GHN · Liên tỉnh": 29000,
+        "GHN · Giao nhanh": 42000})
 PAYMENT_MODE = "sandbox" if REPORT_DEMO else os.getenv("PAYMENT_MODE", "sandbox").lower()
 if PAYMENT_MODE not in {"sandbox", "payos"}:
     raise RuntimeError("Invalid PAYMENT_MODE")
@@ -559,7 +559,7 @@ def product_json(p: Product):
 
 
 def order_json(order: Order, include_items=True):
-    result = {"demo":REPORT_DEMO, "tracking":"GHN-"+order.id if REPORT_DEMO and order.payment_status=="paid" else None,
+    result = {"demo":REPORT_DEMO, "tracking":"GHN-THU-"+order.id if REPORT_DEMO and order.payment_status=="paid" else None,
               "id": order.id, "ordered_at": order.ordered_at.isoformat() + "Z",
         "recipient_name": order.recipient_name, "phone": order.phone, "address": order.address,
         "region": order.region, "latitude": float(order.latitude) if order.latitude is not None else None,
@@ -883,7 +883,7 @@ def create_voucher():
 def create_order():
     data = request.get_json(silent=True) or {}
     if REPORT_DEMO:
-        data = {**data, "recipient_name":"Khách trình diễn", "phone":"DEMO",
+        data = {**data, "recipient_name":"Khách mua hàng", "phone":"DEMO",
                 "address":"Điểm nhận mẫu", "channel":"demo", "latitude":None, "longitude":None}
     required = ("recipient_name", "phone", "address")
     if any(not str(data.get(k, "")).strip() for k in required): return json_error("Cần recipient_name, phone và address.")
@@ -910,7 +910,7 @@ def create_order():
         voucher, discount = calculate_voucher(data.get("voucher_code"), subtotal) if data.get("voucher_code") else (None, 0)
         if data.get("expected_total") != subtotal - discount + fee:
             raise ValueError("Tổng tiền đã thay đổi. Hãy tải lại giỏ hàng và xác nhận.")
-        order_id = ("DEMO-" if REPORT_DEMO else "FT-") + secrets.token_hex(6).upper()
+        order_id = ("ML-" if REPORT_DEMO else "FT-") + secrets.token_hex(6).upper()
         order = Order(id=order_id, user_id=g.current_user.id, recipient_name=str(data["recipient_name"]).strip(),
             phone=str(data["phone"]).strip(), address=str(data["address"]).strip(), region=region,
             latitude=data.get("latitude"), longitude=data.get("longitude"), subtotal=subtotal,
@@ -1339,7 +1339,7 @@ def demo_guest():
     if not REPORT_DEMO:
         return json_error("Không có phiên demo.", 404)
     if not current_user():
-        guest = User(email=secrets.token_hex(16)+"@demo.invalid", full_name="Khách trình diễn",
+        guest = User(email=secrets.token_hex(16)+"@demo.invalid", full_name="Khách mua hàng",
                      password_hash="disabled", role="customer")
         db.session.add(guest)
         db.session.commit()
@@ -1365,34 +1365,51 @@ def advance_demo(order_id):
     return jsonify(order=order_json(order))
 
 
+@app.get("/api/catalog/stock/<sku>")
+def stock_by_sku(sku):
+    # Read-only endpoint used by the static QR pages. Never expose customer data.
+    if not REPORT_DEMO or not sku.startswith("OCOP-SL-"):
+        return json_error("Không có dữ liệu kho.", 404)
+    item = Product.query.filter_by(sku=sku, is_active=True).first()
+    if not item:
+        return json_error("Không tìm thấy mặt hàng.", 404)
+    response = jsonify(sku=item.sku, quantity=item.stock_quantity, price=selling_price(item),
+                       unit=item.unit, sample=True)
+    response.headers["Access-Control-Allow-Origin"] = "https://ngdangkhoa0605-web.github.io"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 def seed_report():
-    # Synthetic inventory and prices. Image numbers refer to the credited Commons gallery.
-    records = [
-        (19,"Dâu tây tươi","Trái cây","hộp 500 g",89000),
-        (1,"Cà phê rang hạt","Trà & cà phê","túi 250 g",95000),
-        (2,"Mật ong hoa rừng","Mật ong","chai 500 ml",138000),
-        (26,"Mận hậu","Trái cây","kg",65000),
-        (10,"Nho tím","Trái cây","hộp 500 g",76000),
-        (31,"Trà ô long","Trà & cà phê","túi 100 g",85000),
-        (35,"Cà chua chín","Rau củ & nấm","kg",32000),
-        (36,"Khoai tây","Rau củ & nấm","kg",25000),
-        (21,"Xoài sấy dẻo","Đồ sấy & mứt","túi 200 g",55000),
-        (5,"Thịt trâu gác bếp","Thịt & cá","túi 250 g",185000),
-        (37,"Cam ngọt","Trái cây","kg",54000),
-        (35,"Cà chua hộp nhỏ","Rau củ & nấm","hộp 500 g",18000),
-        (29,"Nước cốt chanh leo","Sữa & nước uống","chai 500 ml",69000),
-        (38,"Gạo thơm","Gạo & gia vị","túi 2 kg",72000),
-        (3,"Chẩm chéo","Gạo & gia vị","lọ 100 g",35000),
-        (20,"Nấm hương","Rau củ & nấm","túi 200 g",46000)]
-    for n,(image,name,category,unit,price) in enumerate(records,1):
-        sku = f"DEMO-{n:03}"
-        if not Product.query.filter_by(sku=sku).first():
-            db.session.add(Product(sku=sku,name=name,category=category,unit=unit,price=price,
-                stock_quantity=100+n,producer_name="Gian hàng mẫu Mùa Lành",region="Sơn La",
-                image_url=f"/assets/commons/{image}.jpg",
-                description="Sản phẩm trình diễn. Giá và tồn kho mô phỏng, ảnh minh họa."))
-    if not Voucher.query.filter_by(code="DEMO10").first():
-        db.session.add(Voucher(code="DEMO10",discount_type="percent",discount_value=10,minimum_order=0))
+    import csv
+    from datetime import date
+    # OCOP identifies products and producers only. All prices, units and stock are fictional.
+    path = ROOT.parent / "khoa" / "data" / "ocop_sonla_public.csv"
+    existing = set(db.session.scalars(db.select(Product.sku)))
+    with path.open(encoding="utf8", newline="") as source:
+        for row in csv.DictReader(source):
+            sku = row["id"]
+            if sku in existing:
+                continue
+            number = int(sku.rsplit("-",1)[1])
+            unit, price = "gói", 35000 + (number * 13 % 56) * 1000
+            name = row["name"].lower()
+            if name.startswith(("mật ong","nước cốt","siro")):
+                unit, price = "chai", 125000
+            elif name.startswith(("thịt","lạp","cá ")):
+                unit, price = "gói", 185000
+            elif name.startswith(("cà phê","aratay","trà","chè")):
+                unit, price = "túi", 95000
+            elif "sấy" not in name and name.startswith(("mận","khoai","cà chua","na ","cam ","gạo")):
+                unit, price = "kg", 45000
+            if sku == "OCOP-SL-0061":
+                price = 50000
+            db.session.add(Product(sku=sku,name=row["name"],producer_name=row["producer"],
+                region=row["address"],source_url=row["source_url"],source_as_of=date.fromisoformat(row["source_as_of"]),
+                category="OCOP Sơn La",unit=unit,price=price,stock_quantity=20+number%40,
+                description="Giá, đơn vị bán và tồn kho là dữ liệu mẫu phục vụ báo cáo."))
+    if not Voucher.query.filter_by(code="MUALANH10").first():
+        db.session.add(Voucher(code="MUALANH10",discount_type="percent",discount_value=10,minimum_order=0))
     db.session.commit()
 
 

@@ -43,11 +43,11 @@ Mặc định `PAYMENT_MODE=sandbox`. Tạo kênh nhận tiền, xác minh chủ
 
 ## Bản báo cáo công khai
 
-`web.py` luôn chọn REPORT_DEMO và Sandbox. Trên bản này, các hướng dẫn kích hoạt thu tiền thật phía trên không có hiệu lực. Không cần khóa ngân hàng hoặc GHN. Dữ liệu thương mại ghi vào bảng `kiet_demo_*`, cookie riêng, 16 sản phẩm mẫu và mã giảm 10% `DEMO10`. Không cộng doanh số demo vào dữ liệu bán thật. Các hồ sơ OCOP vẫn dùng nguồn gốc ban đầu.
+`web.py` luôn chọn REPORT_DEMO và Sandbox. Trên bản này, các hướng dẫn kích hoạt thu tiền thật phía trên không có hiệu lực. Không cần khóa ngân hàng hoặc GHN. Dữ liệu thương mại ghi vào bảng `kiet_demo_*`, cookie riêng, 87 mã OCOP Sơn La với giá, đơn vị và tồn kho mẫu và mã giảm 10% `MUALANH10`. Không cộng doanh số demo vào dữ liệu bán thật. Các hồ sơ OCOP vẫn dùng nguồn gốc ban đầu.
 
-1. Mở `/san-pham` và thêm một mặt hàng demo. Hệ thống cấp phiên khách khi thêm hàng lần đầu.
-2. Áp dụng DEMO10 và chọn thanh toán. Chọn mức phí GHN mô phỏng rồi tạo đơn. Thông tin người nhận là dữ liệu mẫu cố định.
-3. QR chỉ chứa văn bản. Chọn mô phỏng thất bại, thử lại rồi mô phỏng thành công.
+1. Mở `/san-pham` và chọn số lượng từ trang sản phẩm hoặc trang truy xuất. Hệ thống cấp phiên khách khi thêm hàng lần đầu.
+2. Áp dụng MUALANH10 và chọn thanh toán. Chọn mức phí GHN mô phỏng rồi tạo đơn. Thông tin người nhận là dữ liệu mẫu cố định.
+3. QR chỉ chứa văn bản. Chọn Xác nhận đặt thử.
 4. Theo dõi đơn, mô phỏng bàn giao và nhận hàng, sau đó đánh giá. Không có tiền hay vận đơn thật.
 
 Kiểm tra độc lập bằng `python kiet/check_report_mysql.py` với MySQL cục bộ như hướng dẫn trên. Bài thử chặn kết nối payOS/GHN và xác nhận không có yêu cầu gửi đi.

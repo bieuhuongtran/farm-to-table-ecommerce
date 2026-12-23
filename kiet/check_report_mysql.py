@@ -26,24 +26,30 @@ def exercise():
 
     catalog = call("/api/products")
     assert catalog["report_demo"] and catalog["payment_mode"] == "sandbox"
-    assert catalog["count"] == 16 and call("/khoa/api/health")["database"] == "mysql"
+    assert catalog["count"] == 87 and call("/khoa/api/health")["database"] == "mysql"
     call("/khoa/api/dashboard", expected=403)
     product = catalog["items"][0]
+    stock_path = "/api/catalog/stock/"+product["sku"]
+    assert call(stock_path)["quantity"] == product["stock_quantity"]
+    assert {row["sku"] for row in catalog["items"]} == {row["id"] for row in call("/khoa/api/products")["items"]}
+    call("/api/catalog/stock/unknown", expected=404)
     call("/api/demo/guest", {})
     headers["X-CSRF-Token"] = call("/api/auth/me")["csrf_token"]
     call("/api/payments/payos/session", {}, 503)
     call("/api/payments/payos/webhook", {}, 503)
     call("/api/shipping/locations", expected=503)
+    call("/api/cart/items", {"product_id":product["id"],"quantity":product["stock_quantity"]+1}, 409)
     call("/api/cart/items", {"product_id":product["id"],"quantity":2}, 201)
-    voucher = call("/api/vouchers/validate", {"code":"DEMO10"})
+    voucher = call("/api/vouchers/validate", {"code":"MUALANH10"})
     assert voucher["total"] == product["price"] * 2 * 9 // 10
     rates = call("/api/shipping")["items"]
     assert [r["fee"] for r in rates] == [15500,29000,42000]
-    payload = dict(region=rates[0]["region"], voucher_code="DEMO10", expected_total=1)
+    payload = dict(region=rates[0]["region"], voucher_code="MUALANH10", expected_total=1)
     call("/api/orders", payload, 409)
     payload.update(expected_total=voucher["total"] + rates[0]["fee"])
     order = call("/api/orders", payload, 201)["order"]
     assert order["demo"] and order["total"] == payload["expected_total"]
+    assert call(stock_path)["quantity"] == product["stock_quantity"]-2
     oid = order["id"]
     advance = "/api/demo/orders/" + oid + "/advance"
     call(advance, {"status":"shipping"}, 404)
@@ -57,7 +63,7 @@ def exercise():
     call(advance, {"status":"completed"}, 409)
     for status in ["shipping","completed"]:
         result = call(advance, {"status":status})["order"]
-        assert result["tracking"] == "GHN-"+oid and result["status"] == status
+        assert result["tracking"] == "GHN-THU-"+oid and result["status"] == status
     call(advance, {"status":"completed"}, 409)
     call("/api/reviews", dict(order_id=oid, product_id=product["id"], rating=5), 201)
     with commerce.app.app_context():
