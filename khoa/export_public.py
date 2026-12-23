@@ -20,12 +20,15 @@ article{margin:24px 0}ul{list-style:none;padding:0}li{margin-bottom:10px}
 li a{display:block;text-decoration:none}li small{display:block;font-weight:400}
 img{display:block;width:205px;max-width:100%;margin:auto}input{width:100%;padding:14px;
 font:inherit;border:1px solid #8ca99a;border-radius:12px}footer{font-size:14px;margin:24px 0}
+#stock{margin-bottom:26px}#stock input,#stock button{width:58px;padding:8px;text-align:center;font:inherit;border:1px solid #8ca99a;border-radius:10px;background:white}
+#stock div{margin:12px 0}#stock a{display:block;margin-top:14px;text-align:center;background:#175a40;color:white;padding:12px;border-radius:10px;text-decoration:none}
 .qr{text-align:center}strong{display:block}p{overflow-wrap:anywhere}
 """
 
 
 def export(folder):
     folder.mkdir(exist_ok=True)
+    (folder / "stock.js").write_bytes(Path(__file__).with_name("stock.js").read_bytes())
     (folder / ".nojekyll").touch()
     (folder / "site.css").write_text(STYLE, encoding="utf8")
     with Path(__file__).with_name("data").joinpath("ocop_sonla_public.csv").open(encoding="utf8") as f:
@@ -56,6 +59,14 @@ Hồ sơ OCOP không xác nhận chứng nhận hữu cơ hay tình trạng hi�
 <article><strong>Chủ thể OCOP</strong><p>{owner}</p>
 <strong>Hồ sơ lô hàng</strong><p>Chưa có nhật ký canh tác và mã lô đã xác minh.</p>
 <a href="{url}">Đối chiếu cổng dữ liệu Sơn La ↗</a></article>
+<section id="stock" data-sku="{key}">
+<strong>Chọn số lượng</strong><small>Giá, đơn vị và tồn kho mẫu do nhóm tạo. Đặt thử miễn phí.</small>
+<p aria-live="polite">Đang kiểm tra kho…</p>
+<div hidden><button aria-label="Giảm số lượng">−</button>
+<input type="number" min="1" value="1" aria-label="Số lượng mua">
+<button aria-label="Tăng số lượng">+</button> <output></output></div>
+<a href="https://mua-lanh-khoa.onrender.com/truy-xuat/{key}">Mở trên Mùa Lành</a></section>
+<script src="stock.js" defer></script>
 <div class="qr"><img src="{key}.svg" alt="QR sản phẩm"><a href="{key}.svg" download>Tải QR sản phẩm</a></div>""")
     page("index", "Tra cứu sản phẩm", f"""<p>{len(rows)} sản phẩm từ Cổng dữ liệu mở tỉnh Sơn La.</p>
 <input type="search" aria-label="Tìm kiếm" placeholder="Tên sản phẩm, mã hoặc chủ thể">

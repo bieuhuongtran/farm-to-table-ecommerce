@@ -111,6 +111,8 @@ class DatabaseConnection:
         self.connection = connection
 
     def execute(self, statement, parameters=()):
+        if os.getenv("REPORT_DEMO") == "1":
+            statement = statement.replace("kiet_dashboard_", "kiet_demo_dashboard_")
         if DB_ENGINE == "mysql":
             statement = statement.replace("?", "%s")
         if isinstance(parameters, list):

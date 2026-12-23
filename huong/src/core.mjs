@@ -26,9 +26,10 @@ export function eventPayload(eventName, context = {}) {
 }
 
 export function filterProducts(products, { query = "", category = "all", inStock = false, sort = "featured" } = {}) {
-  const needle = query.trim().toLocaleLowerCase("vi");
+  const fold = value => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("đ","d");
+  const needle = fold(query.trim());
   const filtered = products.filter((product) => {
-    const text = `${product.name || ""} ${product.description || ""} ${product.category || ""} ${product.producer_name || ""}`.toLocaleLowerCase("vi");
+    const text = fold(`${product.id || ""} ${product.name || ""} ${product.description || ""} ${product.category || ""} ${product.producer_name || ""} ${product.region || ""}`);
     return (!needle || text.includes(needle))
       && (category === "all" || product.category === category)
       && (!inStock || Boolean(product.in_stock));

@@ -42,3 +42,26 @@ test("small display helpers preserve Vietnamese values and escape markup", () =>
   assert.equal(traceStatusLabel("recalled"), "Đã thu hồi");
   assert.equal(escapeHtml(`<b title='x'>&`), "&lt;b title=&#39;x&#39;&gt;&amp;");
 });
+
+import { displayRecord } from "../src/market.mjs";
+test("OCOP records support plain Vietnamese, region, producer and category filters", () => {
+  const plum = displayRecord({id:"OCOP-SL-0061", name:"Mận sấy gừng", producer_name:"HTX 19/5", region:"Mộc Châu"});
+  for (const query of ["man say gung", "moc chau", "19/5", "ocop-sl-0061"]) {
+    assert.deepEqual(filterProducts([plum], {query, category:"Đồ sấy & mứt"}), [plum]);
+  }
+  assert.deepEqual(filterProducts([plum], {inStock:true}), []);
+  assert.equal(displayRecord({name:"Mật ong Hồ Sâm"}).category,"Mật ong");
+});
+
+import { readFileSync } from "node:fs";
+import { photos, byId } from "../src/photos.mjs";
+test("each sourced OCOP reference has a local photo and credits", () => {
+  const csv = readFileSync(new URL("../../khoa/data/ocop_sonla_public.csv", import.meta.url),"utf8");
+  for (const id of csv.match(/^OCOP-SL-\d+/gm)) {
+    const photo = photos[byId[id]];
+    assert.ok(photo?.author && photo.file && photo.url.startsWith("https://commons.wikimedia.org/"));
+    assert.ok(photo.license==="Public domain" || photo.terms.includes("creativecommons.org/"));
+    const bytes = readFileSync(new URL("../assets/commons/"+byId[id]+".jpg",import.meta.url));
+    assert.equal(bytes.readUInt16BE(0),0xffd8);
+  }
+});
