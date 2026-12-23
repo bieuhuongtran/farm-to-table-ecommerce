@@ -99,43 +99,100 @@ def exercise():
         assert commerce.db.session.get(commerce.Product, product["id"]).stock_quantity == product["stock_quantity"]-2
         commerce.db.session.remove()
     call("/api/orders", {"test_payos":True}, 403)
-    with patch.dict(os.environ, CHECKOUT_TEST_OWNER_ORDER=oid, PAYOS_CLIENT_ID="blocked",
-                    PAYOS_API_KEY="blocked", PAYOS_CHECKSUM_KEY="blocked"), \
+    with patch.dict(os.environ, PAYOS_CLIENT_ID="blocked", PAYOS_API_KEY="blocked", PAYOS_CHECKSUM_KEY="blocked"), \
             patch.object(commerce, "destinations", return_value={"1":"Test"}), \
             patch.object(commerce, "ghn_request", return_value={"total":23000}) as quote, \
             patch.object(commerce, "bank_client") as bank:
-        assert call("/api/shipping")["trial_payos"]
-        call("/api/cart/items", {"product_id":product["id"],"quantity":1}, 201)
-        body = dict(province="1", ward="1", test_payos=True, expected_total=product["price"]+23000)
-        assert call("/api/shipping/quote", body)["fee"]==23000
-        test = call("/api/orders", body, 201)["order"]
-        assert test["payment_provider"]=="payos" and not call("/api/shipping")["trial_payos"]
+        sample = "/api/management/products/"+str(product["id"])+"/approval"
+        call(sample, {"enabled":True},403)
+        call("/api/payments/payos/session", {"order_id":oid},404)
+        call("/api/cart/items", {"product_id":product["id"]},201)
+        call("/api/orders", {"accept_payos":True},409)
+        client, headers = operator, operator_headers
+        call(sample, {"enabled":True},409)
+        item = dict(name="TEST", sku="TEST", price=50000, unit="TEST", producer_name="TEST",
+                    source_as_of="2025-02-14", source_url="https://example.invalid/source",
+                    image_url="https://example.invalid/photo", image_source="https://example.invalid/source",
+                    category="TEST", region="TEST", grams=200, length=12, width=10, height=3, stock_quantity=3)
+        call("/api/seller", dict(item,sku="OCOP-SL-9999"),409)
+        pid = call("/api/seller",item,201)["product"]["id"]
+        path = "/api/products/"+str(pid)
+        approval = "/api/management/products/"+str(pid)+"/approval"
+        call(path,expected=404)
+        call(path,dict(is_active=True),method="PATCH")
+        assert not call(path)["product"]["payos"]
+        confirm=dict(enabled=True,price=50000,stock=3,sku="TEST")
+        call(approval,dict(confirm,price=1),409)
+        assert call(approval,confirm)["product"]["payos"]
+        adjust="/api/inventory/adjust"
+        call(adjust,dict(product_id=pid,change_quantity=-4,reason="check"),409)
+        call(adjust,dict(product_id=pid,change_quantity=1,reason="check"))
+        assert not call(path)["product"]["payos"]
+        assert len(call("/api/inventory/"+str(pid)+"/movements")["items"])==2
+        call(path,dict(price=51000),method="PATCH")
+        call(approval,confirm,409)
+        confirm.update(price=51000,stock=4)
+        call(approval,confirm)
+        call(approval,dict(enabled=False))
+        call(path,expected=404)
+        call(approval,confirm)
+        client, headers = customer, customer_headers
+        call(approval,confirm,403)
+        call("/api/cart/items", {"product_id":pid},409)
+        call("/api/cart/items/"+str(product["id"]),method="DELETE")
+        call("/api/cart/items", {"product_id":pid},201)
+        call("/api/vouchers/validate",dict(code="MUALANH10"),422)
+        body=dict(province="1",ward="1",expected_total=74000,recipient_name="Test",phone="0000000000",address="Test")
+        call("/api/orders",body,409)
+        body["accept_payos"]=True
+        call("/api/orders",dict(body,expected_total=100),409)
+        assert call("/api/shipping/quote",body)["fee"]==23000
+        assert quote.call_args.args[1]["weight"]==200
+        test=call("/api/orders",body,201)["order"]
+        assert test["id"].startswith("FT-") and not test["demo"] and test["payment_provider"]=="payos"
         assert all(c.args[0]=="v2/shipping-order/fee" for c in quote.call_args_list)
-        call("/api/orders", body, 409)
         assert not bank.called
-        link = bank.return_value.payment_requests.create.return_value
-        link.amount, link.currency = test["total"], "VND"
-        link.order_code = int(test["id"][3:],16)
-        link.checkout_url = "https://pay.payos.vn/mock"
-        link.qr_code, link.payment_link_id = "mock", "test"
-        req = {"order_id":test["id"]}
-        call("/api/payments/sandbox/session", req, 409)
+        link=bank.return_value.payment_requests.create.return_value
+        link.amount,link.currency=test["total"],"VND"
+        link.order_code=int(test["id"][3:],16)
+        link.checkout_url="https://pay.payos.vn/mock"
+        link.qr_code, link.payment_link_id="mock","test"
+        req={"order_id":test["id"]}
+        call("/api/payments/sandbox/session",req,409)
         for _ in range(2):
-            assert call("/api/payments/payos/session", req)["qr"]
+            assert call("/api/payments/payos/session",req)["qr"]
         bank.return_value.payment_requests.create.assert_called_once()
         assert bank.return_value.payment_requests.create.call_args.args[0].expired_at
-        call("/api/payments/payos/check", req, 503)
-        client = Client(application, Response)
-        headers.clear()
-        call("/api/demo/guest", {})
-        headers["X-CSRF-Token"] = call("/api/auth/me")["csrf_token"]
-        call("/api/orders", body, 403)
-        call("/api/payments/payos/session", req, 503)
-    client, headers = operator, operator_headers
-    report = call(dashboard+"?stage=payos")
-    assert report["count"] == 1 and not report["orders"][0]["can_ship"]
-    assert report["summary"]["received"] == 0 and report["summary"]["pending"] == 1
-    call("/api/orders/"+test["id"]+"/status", {"status":"shipping"}, 409, "PATCH")
+        client,headers=operator,operator_headers
+        report=call(dashboard+"?stage=live")
+        assert report["count"]==1 and not report["orders"][0]["can_ship"]
+        assert report["summary"]["received"]==0 and report["summary"]["pending"]==1
+        status="/api/orders/"+test["id"]+"/status"
+        call(status,{"status":"shipping"},409,"PATCH")
+        call("/api/payments/payos/session",req,404)
+        info=bank.return_value.payment_requests.get.return_value
+        info.id,info.amount,info.order_code,info.status="test",74000,link.order_code,"PENDING"
+        assert call("/api/payments/payos/check",req)["status"]=="PENDING"
+        from types import SimpleNamespace
+        info.status,info.amount_paid,info.amount_remaining="PAID",74000,0
+        info.transactions=[SimpleNamespace(reference="TEST",amount=74000)]
+        for _ in range(2):
+            assert call("/api/payments/payos/check",req)["status"]=="paid"
+        assert call(dashboard)["summary"]["received"]==74000
+        for step in ("shipping","completed"):
+            call(status,dict(status=step),method="PATCH")
+        client,headers=customer,customer_headers
+        call("/api/cart/items",dict(product_id=pid),201)
+        expired=call("/api/orders",body,201)["order"]
+        req=dict(order_id=expired["id"])
+        link.order_code=info.order_code=int(expired["id"][3:],16)
+        link.payment_link_id=info.id="expired"
+        call("/api/payments/payos/session",req)
+        info.status,info.transactions,info.amount_paid="EXPIRED",[],0
+        call("/api/payments/payos/check",req)
+        call("/api/payments/payos/check",req,409)
+        assert call(path)["product"]["stock_quantity"]==3
+        client,headers=operator,operator_headers
     call("/api/auth/logout", {})
     call(dashboard, expected=401)
     with commerce.app.app_context():
