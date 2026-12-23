@@ -105,6 +105,8 @@ def exercise():
             patch.object(commerce, "bank_client") as bank:
         sample = "/api/management/products/"+str(product["id"])+"/approval"
         call(sample, {"enabled":True},403)
+        webhook="/api/management/payos/confirm-webhook"
+        call(webhook,{},403)
         call("/api/payments/payos/session", {"order_id":oid},404)
         call("/api/cart/items", {"product_id":product["id"]},201)
         call("/api/orders", {"accept_payos":True},409)
@@ -152,6 +154,12 @@ def exercise():
         assert test["id"].startswith("FT-") and not test["demo"] and test["payment_provider"]=="payos"
         assert all(c.args[0]=="v2/shipping-order/fee" for c in quote.call_args_list)
         assert not bank.called
+        client,headers=operator,operator_headers
+        target="https://localhost/api/payments/payos/webhook"
+        bank.return_value.webhooks.confirm.return_value.webhook_url=target
+        assert call(webhook,{"url":"https://example.invalid/"})["confirmed"]
+        bank.return_value.webhooks.confirm.assert_called_once_with(target)
+        client,headers=customer,customer_headers
         link=bank.return_value.payment_requests.create.return_value
         link.amount,link.currency=test["total"],"VND"
         link.order_code=int(test["id"][3:],16)
@@ -191,6 +199,17 @@ def exercise():
         info.status,info.transactions,info.amount_paid="EXPIRED",[],0
         call("/api/payments/payos/check",req)
         call("/api/payments/payos/check",req,409)
+        assert call(path)["product"]["stock_quantity"]==3
+        call("/api/cart/items",dict(product_id=pid),201)
+        interrupted=call("/api/orders",body,201)["order"]
+        req=dict(order_id=interrupted["id"])
+        bank.return_value.payment_requests.create.side_effect=TimeoutError
+        call("/api/payments/payos/session",req,503)
+        call("/api/payments/payos/session",req,409)
+        info.order_code=int(interrupted["id"][3:],16)
+        info.id="timeout"
+        call("/api/payments/payos/check",req)
+        bank.return_value.payment_requests.get.assert_called_with(info.order_code)
         assert call(path)["product"]["stock_quantity"]==3
         client,headers=operator,operator_headers
     call("/api/auth/logout", {})

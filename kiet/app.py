@@ -1236,20 +1236,32 @@ def bank_code(order):
 
 
 def reconcile(order, payment, notice=None):
-    if not payment or order.payment_reference != payment.link_id:
+    # A timeout after creating a link may leave only the order code. Never
+    # create a second request. Recover against payOS's signed lookup instead.
+    recovering = not payment and order.payment_reference == "requested-" + order.id
+    if not payment and not recovering:
+        if (not notice and not order.payment_reference and can_pay(order.status, order.payment_status)
+                and (utcnow()-order.ordered_at).total_seconds() >= 600):
+            release_inventory(order)
+            order.status, order.payment_status = "cancelled", "failed"
+            db.session.commit()
+            return jsonify(status="EXPIRED")
         return json_error("Chưa có phiên VietQR.", 409)
-    if notice and (notice.payment_link_id != payment.link_id or notice.amount != order.total
+    if payment and order.payment_reference != payment.link_id:
+        return json_error("Phiên VietQR không khớp.", 409)
+    if notice and ((payment and notice.payment_link_id != payment.link_id) or notice.amount != order.total
                    or notice.currency != "VND" or notice.code != "00"):
         return json_error("Thông báo không khớp đơn.", 409)
-    if payment.bank_reference:
+    if payment and payment.bank_reference:
         return jsonify(status="paid")
     if not can_pay(order.status, order.payment_status):
         return json_error("Đơn không còn chờ thanh toán.", 409)
     try:
-        info = bank_client().payment_requests.get(payment.link_id)
+        info = bank_client().payment_requests.get(bank_code(order) if recovering else payment.link_id)
     except Exception:
         return json_error("Chưa kết nối được payOS. Vui lòng kiểm tra lại.", 503)
-    if info.id != payment.link_id or info.order_code != bank_code(order) or info.amount != order.total:
+    if (not info.id or (payment and info.id != payment.link_id) or (notice and notice.payment_link_id != info.id)
+            or info.order_code != bank_code(order) or info.amount != order.total):
         return json_error("Liên kết không khớp đơn.", 409)
     if info.status in ("CANCELLED", "EXPIRED") and not notice and not info.amount_paid and not info.transactions:
         release_inventory(order)
@@ -1264,6 +1276,10 @@ def reconcile(order, payment, notice=None):
             or info.transactions[0].amount != order.total or not info.transactions[0].reference.strip()
             or (notice and info.transactions[0].reference != notice.reference)):
         return json_error("Giao dịch cần đối soát thủ công.", 409)
+    if recovering:
+        payment = BankPayment(order_id=order.id, link_id=info.id, qr="", checkout_url="")
+        order.payment_reference = info.id
+        db.session.add(payment)
     payment.bank_reference = info.transactions[0].reference
     payment.verified_at = utcnow()
     order.payment_status, order.status = "paid", "processing"
@@ -1276,6 +1292,23 @@ def reconcile(order, payment, notice=None):
         db.session.rollback()
         return json_error("Giao dịch đã được ghi nhận cho đơn khác.", 409)
     return jsonify(status="paid")
+
+
+@app.post("/api/management/payos/confirm-webhook")
+@roles_required("admin", "staff")
+def confirm_webhook():
+    # The destination is pinned to the deployment, never taken from request data.
+    origin = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+    if not bank_enabled() or not origin.startswith("https://") or origin != os.getenv("PUBLIC_BASE_URL"):
+        return json_error("Cần kênh payOS và địa chỉ HTTPS của dịch vụ Render.", 503)
+    target = origin + "/api/payments/payos/webhook"
+    try:
+        result = bank_client().webhooks.confirm(target)
+        if result.webhook_url != target:
+            raise ValueError
+    except Exception:
+        return json_error("payOS chưa xác nhận được webhook. Kiểm tra kênh và thử lại.", 503)
+    return jsonify(confirmed=True)
 
 
 @app.post("/api/payments/payos/webhook")
@@ -1338,6 +1371,10 @@ def bank_session():
         if (link.amount != order.total or link.order_code != bank_code(order) or link.currency != "VND"
                 or not link.qr_code or not link.checkout_url.startswith("https://pay.payos.vn/")):
             return json_error("Dữ liệu payOS không khớp.", 409)
+        if REPORT_DEMO:
+            order = Order.query.filter_by(id=order.id).populate_existing().with_for_update().one()
+            if not can_pay(order.status, order.payment_status):
+                return json_error("Trạng thái đơn đã thay đổi. Hãy xem lại đơn hàng.", 409)
         payment = BankPayment(order_id=order.id, link_id=link.payment_link_id, qr=link.qr_code,
                               checkout_url=link.checkout_url)
         order.payment_reference = payment.link_id

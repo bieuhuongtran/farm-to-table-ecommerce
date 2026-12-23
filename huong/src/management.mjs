@@ -7,8 +7,8 @@ const stages = { pending_payment:"Chờ xác nhận", payment_failed:"Thanh toá
 function orderRow(o) {
   const sample=!o.live;
   const bank = o.provider === "payos";
-  const payment = o.payment === "paid" ? (bank ? "Đã thanh toán" : "Đã xác nhận")
-    : o.payment === "failed" ? "Thất bại" : o.status === "cancelled" ? "Đã hủy"
+  const payment = o.status==="cancelled" ? "Đã hủy" : o.payment === "paid" ? (bank ? "Đã thanh toán" : "Đã xác nhận")
+    : o.payment === "failed" ? "Thất bại"
     : sample && bank ? "Chưa đối soát" : "Chờ xác nhận";
   const next = o.status === "processing" ? "shipping" : "completed";
   const action = o.can_ship ? `<button class="ops-button" data-move="${e(o.id)}" data-stage="${next}">
@@ -28,6 +28,11 @@ export function mountManagement(root, csrf, refreshCatalog) {
     <button class="ops-button" data-refresh>Làm mới</button><button data-action="logout">Đăng xuất</button></nav></header>
     <p data-message role="status"></p><div class="ops-metrics"></div>
     <section><h2>Đơn hàng và thanh toán</h2>
+      <details><summary>Kết nối payOS</summary>
+        <p>Đăng ký lại địa chỉ nhận kết quả thanh toán của website này và yêu cầu payOS gửi dữ liệu mẫu. Không tạo giao dịch.</p>
+        <button class="ops-button" data-verify>Đăng ký và kiểm tra webhook</button>
+        <p role="status" data-verification></p>
+      </details>
       <div class="ops-tools"><input type="search" aria-label="Tìm mã đơn" placeholder="Tìm mã đơn">
       <select aria-label="Lọc đơn hàng"><option value="">Tất cả đơn</option>
       <option value="processing">Đóng gói</option><option value="shipping">Đang giao</option>
@@ -104,6 +109,17 @@ export function mountManagement(root, csrf, refreshCatalog) {
   find("[data-sku]").oninput=inventory;
   find("[data-low]").onchange=inventory;
   find("[data-refresh]").onclick=load;
+  find("[data-verify]").onclick=async event=>{
+    const button=event.currentTarget;
+    const status=find("[data-verification]");
+    button.disabled=true;
+    status.textContent="Đang xác minh với payOS…";
+    try {
+      await api.request("/api/management/payos/confirm-webhook",{method:"POST",body:{},csrfToken:csrf});
+      status.textContent="payOS đã xác nhận webhook của website.";
+    } catch(err) {status.textContent=err.message;}
+    finally {button.disabled=false;}
+  };
   find("[data-prev]").onclick=()=>{page--;load();};
   find("[data-next]").onclick=()=>{page++;load();};
   const filter=()=>{page=1;load();};
@@ -128,7 +144,7 @@ export function mountManagement(root, csrf, refreshCatalog) {
       const out=history.nextElementSibling;
       try {
         const result=await api.request("/api/inventory/"+history.dataset.history+"/movements");
-        out.textContent=result.items.slice(0,10).map(m=>new Date(m.created_at).toLocaleString("vi-VN")+" · "+(m.change_quantity>0?"+":"")+m.change_quantity+" · "+m.reason).join(" | ") || "Chưa có điều chỉnh.";
+        out.textContent=result.items.slice(0,10).map(m=>new Date(m.created_at).toLocaleString("vi-VN")+" · "+(m.change_quantity>0?"+":"")+m.change_quantity+" · "+({order_reserved:"Giữ hàng cho đơn",order_cancelled_restore:"Hoàn kho đơn hủy",seller_opening_stock:"Tồn đầu kỳ"}[m.reason] || m.reason)).join(" | ") || "Chưa có điều chỉnh.";
       } catch(err) {out.textContent=err.message;}
       return;
     }

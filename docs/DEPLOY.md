@@ -45,7 +45,7 @@ Khi chạy riêng backend Kiệt, mặc định `PAYMENT_MODE=sandbox`. Khi ch�
 
 Ứng dụng `web.py` giữ bảng `kiet_demo_*` hiện có để giữ nguyên tài khoản và dữ liệu. Phân biệt đơn thật bằng tiền tố `FT-` và nhà cung cấp `payos`. Đơn cũ `ML-` không thể tạo liên kết thanh toán thật. Các mã `OCOP-SL-` chỉ đặt thử, có thể dùng mã `MUALANH10`. Không trộn hàng mẫu và hàng thật.
 
-1. Cấu hình ba biến payOS và hai biến GHN nêu trên. Đăng ký webhook HTTPS của Mùa Lành trên kênh payOS. Đối chiếu người nhận tiền và thông tin kho.
+1. Cấu hình ba biến payOS và hai biến GHN nêu trên. Mở **Kết nối payOS** trong trang quản lý và chọn **Đăng ký và kiểm tra webhook** để đăng ký lại URL của dịch vụ Render. Thao tác này thay thế webhook hiện có trên kênh. Đối chiếu người nhận tiền và thông tin kho.
 2. Đăng sản phẩm mới qua `/nguoi-ban`. Nhập mã riêng, nguồn, ảnh, giá, tồn kho và quy cách đóng gói đã xác minh. Chỉ duyệt hiển thị chưa cho phép thu tiền.
 3. Trong `/quan-ly`, tìm SKU, mở **Duyệt bán thật**, đối chiếu giá và tồn kho rồi chọn **Mở thanh toán thật**. Bảng `kiet_demo_sale_approvals` lưu người duyệt, thời gian, giá và số lượng. Đổi giá, cập nhật thông tin hoặc chỉnh kho thủ công phải duyệt lại. Chọn **Tạm ngừng bán** để dừng nhận đơn mới.
 4. Khách chọn địa chỉ và tính phí GHN trước khi xác nhận mua. Liên kết payOS hết hạn sau 10 phút tính từ lúc tạo đơn. Không chuyển lại nếu trạng thái chưa rõ. Khi webhook chậm, chọn **Đối soát payOS**. Nếu payOS xác nhận hết hạn hoặc hủy mà không có giao dịch, kiểm tra đối soát sẽ hoàn kho một lần. Nếu lỗi tạo mã không rõ kết quả, kiểm tra trên payOS trước khi xử lý thủ công.
