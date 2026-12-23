@@ -1,3 +1,5 @@
+**[Kế hoạch tối ưu và kiểm thử — phân công, checklist và phiếu nghiệm thu](docs/KE-HOACH-TOI-UU.md)**
+
 **[Hướng dẫn truy cập, tài khoản và danh sách việc cần làm](docs/HUONG-DAN-HE-THONG.md)**
 
 [Bàn giao tích hợp và kiểm thử](docs/TEAM_HANDOFF.md) · [Tra cứu OCOP công khai](https://ngdangkhoa0605-web.github.io/farm-trace/)
