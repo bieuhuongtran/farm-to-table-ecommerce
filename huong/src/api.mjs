@@ -28,7 +28,6 @@ async function request(path, { method = "GET", body, csrfToken, signal } = {}) {
 
 export const api = {
   guest: () => request("/api/demo/guest",{method:"POST"}),
-  advance: (id,status,csrfToken) => request(`/api/demo/orders/${encodeURIComponent(id)}/advance`,{method:"POST",body:{status},csrfToken}),
   seller: () => request("/api/seller"),
   submitItem: (body, csrfToken) => request("/api/seller", {method:"POST",body,csrfToken}),
   publish: (id, is_active, csrfToken) => request(`/api/products/${id}`,{method:"PATCH",body:{is_active},csrfToken}),
@@ -58,7 +57,7 @@ export const api = {
   deleteCartItem: (productId, csrfToken) => request(`/api/cart/items/${encodeURIComponent(productId)}`, { method: "DELETE", csrfToken }),
   validateVoucher: (code, csrfToken) => request("/api/vouchers/validate", { method: "POST", body: { code }, csrfToken }),
   createOrder: (body, csrfToken) => request("/api/orders", { method: "POST", body, csrfToken }),
-  orders: () => request("/api/orders"),
+  orders: () => request("/api/orders?mine=1"),
   order: (id) => request(`/api/orders/${encodeURIComponent(id)}`),
   checkBank: (orderId, csrfToken) => request("/api/payments/payos/check", { method: "POST", body: { order_id: orderId }, csrfToken }),
   paymentSession: (orderId, csrfToken, provider) => request(provider === "payos" ? "/api/payments/payos/session" : "/api/payments/sandbox/session", { method: "POST", body: { order_id: orderId }, csrfToken }),

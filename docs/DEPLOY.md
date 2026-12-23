@@ -27,7 +27,7 @@ Chạy `python kiet/check_checkout_mysql.py` với DB_PORT, DB_USER và DB_PASSW
 
 ## VietQR và đối soát payOS
 
-Mặc định `PAYMENT_MODE=sandbox`. Tạo kênh nhận tiền, xác minh chủ tài khoản tại [payOS](https://my.payos.vn/) và lưu `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` trong Render Environment. Không nhập khóa vào Git hoặc chat. Trước khi mở bán, kiểm tra dữ liệu SKU, biểu phí và tài khoản thụ hưởng. Chỉ đặt `PAYMENT_MODE=payos` khi đã chuẩn bị đủ. Triển khai sẽ tạo bảng `kiet_bank_payments` trên MySQL.
+Khi chạy riêng backend Kiệt, mặc định `PAYMENT_MODE=sandbox`. Khi chạy `web.py` trên Render, xem quy trình duyệt từng sản phẩm phía dưới. Tạo kênh nhận tiền, xác minh chủ tài khoản tại [payOS](https://my.payos.vn/) và lưu `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` trong Render Environment. Không nhập khóa vào Git hoặc chat. Trước khi mở bán, kiểm tra dữ liệu SKU, biểu phí và tài khoản thụ hưởng. Chỉ đặt `PAYMENT_MODE=payos` khi đã chuẩn bị đủ. Triển khai sẽ tạo bảng `kiet_bank_payments` trên MySQL.
 
 Đăng ký webhook `https://mua-lanh-khoa.onrender.com/api/payments/payos/webhook` tại payOS sau khi bật chế độ thật. Kiểm tra xác thực webhook và thực hiện một đơn thật được chủ tài khoản duyệt. Đối chiếu số tiền và mã giao dịch trên sao kê. Nếu Render ngủ hoặc thông báo bị chậm, mở đơn và chọn **Kiểm tra giao dịch**. Chỉ một giao dịch khớp đủ số tiền được tự động ghi nhận. Giao dịch thiếu, thừa, chia nhỏ hoặc hủy sau khi tạo liên kết cần kiểm tra thủ công. Không tự chuyển lại khi chưa xác minh. Chuyển về Sandbox sẽ ngừng xử lý webhook, cần rà soát các liên kết đang chờ trước khi chuyển.
 
@@ -39,15 +39,24 @@ Mặc định `PAYMENT_MODE=sandbox`. Tạo kênh nhận tiền, xác minh chủ
 - Hai bảng mới `kiet_listings` và `kiet_reviews` được tạo khi khởi động. Không dùng dữ liệu OCOP hay trạng thái kho Tripmart để tự mở bán. Ảnh minh họa Wikimedia Commons trong `huong/assets/commons` được đối chiếu qua `huong/src/photos.mjs`, gồm tác giả, giấy phép và trang tệp gốc. Không dùng ảnh minh họa làm bằng chứng xuất xứ.
 - Đặt `GHN_TOKEN` và `GHN_SHOP_ID` trong Render Environment để báo cước theo [API GHN](https://developer.ghn.vn/en/docs/order/calculate-fee). Mọi đơn cùng xuất phát từ kho của ShopId. Khách chọn tỉnh và phường/xã, đồng ý gửi địa chỉ khi bấm tính phí. Giá được kiểm tra lại trước khi đặt. Chỉ hỗ trợ một kiện dưới 20 kg, xếp chồng theo chiều cao. Đối chiếu kích thước thực tế trước khi giao. Nếu chưa có GHN, chỉ dùng giá đã duyệt trong `SHIPPING_RATES_JSON`.
 - Đặt vận đơn trên GHN thủ công. Nhân viên xác nhận bàn giao rồi xác nhận đã giao trong trang đơn hàng. Chỉ đơn payOS đã thanh toán và hoàn tất mới được đánh giá một lần cho mỗi sản phẩm. Chưa tự động phân bổ tiền cho nhà bán, hoàn tiền hay đồng bộ trạng thái vận đơn.
-- Render ở chế độ Sandbox chỉ cho phép tính thử. Trước khi bật nhận đơn cần xác minh thông tin kho, thông tin pháp lý của người bán, quyền sử dụng ảnh, phí, chính sách đổi trả, dữ liệu cá nhân và đối soát cổng thanh toán. Không ghi khóa vào Git.
+- Trước khi bật nhận đơn cần xác minh thông tin kho, thông tin pháp lý của người bán, quyền sử dụng ảnh, phí, chính sách đổi trả, dữ liệu cá nhân và đối soát cổng thanh toán. Không ghi khóa vào Git.
 
-## Bản báo cáo công khai
+## Bán hàng trên Render
 
-`web.py` luôn chọn REPORT_DEMO và Sandbox. Trên bản này, các hướng dẫn kích hoạt thu tiền thật phía trên không có hiệu lực. Không cần khóa ngân hàng hoặc GHN. Dữ liệu thương mại ghi vào bảng `kiet_demo_*`, cookie riêng, 87 mã OCOP Sơn La với giá, đơn vị và tồn kho mẫu và mã giảm 10% `MUALANH10`. Không cộng doanh số demo vào dữ liệu bán thật. Các hồ sơ OCOP vẫn dùng nguồn gốc ban đầu.
+Ứng dụng `web.py` giữ bảng `kiet_demo_*` hiện có để giữ nguyên tài khoản và dữ liệu. Phân biệt đơn thật bằng tiền tố `FT-` và nhà cung cấp `payos`. Đơn cũ `ML-` không thể tạo liên kết thanh toán thật. Các mã `OCOP-SL-` chỉ đặt thử, có thể dùng mã `MUALANH10`. Không trộn hàng mẫu và hàng thật.
 
-1. Mở `/san-pham` và chọn số lượng từ trang sản phẩm hoặc trang truy xuất. Hệ thống cấp phiên khách khi thêm hàng lần đầu.
-2. Áp dụng MUALANH10 và chọn thanh toán. Chọn mức phí GHN mô phỏng rồi tạo đơn. Thông tin người nhận là dữ liệu mẫu cố định.
-3. QR chỉ chứa văn bản. Chọn Xác nhận đặt thử.
-4. Theo dõi đơn, mô phỏng bàn giao và nhận hàng, sau đó đánh giá. Không có tiền hay vận đơn thật.
+1. Cấu hình ba biến payOS và hai biến GHN nêu trên. Mở **Kết nối payOS** trong trang quản lý và chọn **Đăng ký và kiểm tra webhook** để đăng ký lại URL của dịch vụ Render. Thao tác này thay thế webhook hiện có trên kênh. Đối chiếu người nhận tiền và thông tin kho.
+2. Đăng sản phẩm mới qua `/nguoi-ban`. Nhập mã riêng, nguồn, ảnh, giá, tồn kho và quy cách đóng gói đã xác minh. Chỉ duyệt hiển thị chưa cho phép thu tiền.
+3. Trong `/quan-ly`, tìm SKU, mở **Duyệt bán thật**, đối chiếu giá và tồn kho rồi chọn **Mở thanh toán thật**. Bảng `kiet_demo_sale_approvals` lưu người duyệt, thời gian, giá và số lượng. Đổi giá, cập nhật thông tin hoặc chỉnh kho thủ công phải duyệt lại. Chọn **Tạm ngừng bán** để dừng nhận đơn mới.
+4. Khách chọn địa chỉ và tính phí GHN trước khi xác nhận mua. Liên kết payOS hết hạn sau 10 phút tính từ lúc tạo đơn. Không chuyển lại nếu trạng thái chưa rõ. Khi webhook chậm, chọn **Đối soát payOS**. Nếu payOS xác nhận hết hạn hoặc hủy mà không có giao dịch, kiểm tra đối soát sẽ hoàn kho một lần. Nếu lỗi tạo mã không rõ kết quả, kiểm tra trên payOS trước khi xử lý thủ công.
+5. Dashboard chỉ cộng tiền thực thu khi đã đối soát. Các biểu đồ học phần tổng hợp giá trị đơn bao gồm dữ liệu thử. Hệ thống không tự tạo vận đơn hoặc tự hoàn tiền.
 
-Kiểm tra độc lập bằng `python kiet/check_report_mysql.py` với MySQL cục bộ như hướng dẫn trên. Bài thử chặn kết nối payOS/GHN và xác nhận không có yêu cầu gửi đi.
+QR tại `/khoa/api/products/OCOP-SL-0035/qr.svg` mở trang sản phẩm. Chạy `python khoa/export_public.py <thư-mục-xuất>` để xuất lại mã in và các trang chuyển hướng GitHub Pages.
+
+### Phân quyền cửa hàng
+
+- Tài khoản tự đăng ký luôn là khách hàng. Khách xem đơn của mình ở `/don-hang`, đặt thử và đánh giá sau khi giao xong.
+- Nhân viên và quản trị viên vào `/quan-ly` để tra cứu đơn, lọc thanh toán, kiểm kê, điều chỉnh tồn kho có lý do và chuyển đơn đã xác nhận từ đóng gói sang đang giao rồi hoàn tất. Hai API chuyển trạng thái dùng cùng quy tắc phân quyền. Các biểu đồ nằm ở `/khoa/#analytics`.
+- Giá trị đơn thử đã xác nhận không phải tiền thực thu. Mã payOS kiểm thử chưa đối soát không được giao và không tính doanh thu.
+- Để tạo nhân viên mẫu một lần trong bản báo cáo, lưu giá trị do Werkzeug `generate_password_hash` với scrypt tạo từ mật khẩu ngẫu nhiên vào `REPORT_MANAGER_PASSWORD_HASH` trên Render. Khởi động ứng dụng rồi gỡ biến sau khi kiểm tra đăng nhập. Không ghi mật khẩu hay giá trị băm vào Git. Ứng dụng không nâng quyền hay thay mật khẩu của tài khoản sẵn có.
+- Chạy `python kiet/check_report_mysql.py` để kiểm tra quyền tài khoản, dashboard, các trạng thái đơn và giới hạn thanh toán trong schema MySQL tạm.

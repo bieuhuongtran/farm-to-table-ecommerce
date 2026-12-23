@@ -11,7 +11,7 @@ if not origin.startswith("https://") or len(os.environ["SECRET_KEY"]) < 32:
     raise RuntimeError("Set the HTTPS origin and a random session key.")
 if os.getenv("DATABASE_URL"):
     raise RuntimeError("Configure a single MySQL database with DB_* settings.")
-# This public deployment is the classroom report, never a live payment terminal.
+# Keep legacy OCOP samples in sandbox. Only explicitly approved listings use payOS.
 os.environ.update(REPORT_DEMO="1", PAYMENT_MODE="sandbox", DB_ENGINE="mysql", DASHBOARD_SOURCE="kiet", PUBLIC_BASE_URL=origin,
                   COOKIE_SECURE="1", FLASK_DEBUG="0")
 if os.environ["DB_HOST"] not in {"127.0.0.1", "localhost"}:

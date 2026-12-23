@@ -318,7 +318,7 @@ def review_purchase():
     if type(rating) is not int or not 1 <= rating <= 5 or type(pid) is not int:
         return json_error("Chọn từ 1 đến 5 sao.")
     order = Order.query.filter_by(id=str(data.get("order_id")), user_id=g.current_user.id,
-        payment_status="paid", status="completed", payment_provider="sandbox-local" if REPORT_DEMO else "payos").first()
+        payment_status="paid", status="completed").filter(Order.payment_provider.in_(["sandbox-local","payos"] if REPORT_DEMO else ["payos"])).first()
     if not order or not OrderItem.query.filter_by(order_id=order.id, product_id=pid).first():
         return json_error("Chỉ được đánh giá sản phẩm đã mua và nhận.", 403)
     db.session.add(Review(order_id=order.id, product_id=pid, rating=rating))
@@ -365,6 +365,8 @@ def submit_listing():
                 raise ValueError
     except (KeyError, TypeError, ValueError, AttributeError):
         return json_error("Kiểm tra thông tin nguồn, ảnh HTTPS, ngày và các số nguyên dương.")
+    if REPORT_DEMO and fields["sku"].upper().startswith("OCOP-SL-"):
+        return json_error("Mã OCOP-SL dành riêng cho hàng mẫu.", 409)
     p = Product(**fields, price=data["price"], stock_quantity=data["stock_quantity"], is_active=False)
     db.session.add(p)
     try:
@@ -380,8 +382,83 @@ def submit_listing():
     return jsonify(product=product_json(p)), 201
 
 
+class SaleApproval(db.Model):
+    __tablename__ = TABLE_PREFIX + "sale_approvals"
+    product_id = db.Column(db.Integer, db.ForeignKey(TABLE_PREFIX+"products.id"), primary_key=True)
+    approved_by = db.Column(db.Integer, db.ForeignKey(TABLE_PREFIX+"users.id"), nullable=False)
+    price = db.Column(db.BigInteger, nullable=False)
+    stock = db.Column(db.Integer, nullable=False)
+    approved_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+
+def bank_enabled():
+    return PAYMENT_MODE == "payos" or (REPORT_DEMO and DB_ENGINE == "mysql"
+        and bool(os.getenv("PUBLIC_BASE_URL", "").startswith("https://"))
+        and all(os.getenv("PAYOS_"+key) for key in ("CLIENT_ID", "API_KEY", "CHECKSUM_KEY")))
+
+
 def ghn_ready():
-    return not REPORT_DEMO and bool(os.getenv("GHN_TOKEN") and os.getenv("GHN_SHOP_ID"))
+    return bool(os.getenv("GHN_TOKEN") and os.getenv("GHN_SHOP_ID"))
+
+
+def sample_product(p):
+    return REPORT_DEMO and p.sku.upper().startswith("OCOP-SL-")
+
+
+def approved(p, lock=False):
+    if not REPORT_DEMO:
+        return PAYMENT_MODE == "payos"
+    if sample_product(p) or not p.is_active:
+        return False
+    query = SaleApproval.query.filter_by(product_id=p.id)
+    approval = (query.populate_existing().with_for_update() if lock else query).first()
+    return bool(approval and approval.price == selling_price(p) and p.stock_quantity <= approval.stock)
+
+
+def revoke(p):
+    if REPORT_DEMO:
+        SaleApproval.query.filter_by(product_id=p.id).delete(synchronize_session=False)
+
+
+@app.post("/api/management/products/<int:pid>/approval")
+@roles_required("admin", "staff")
+def confirm_sale(pid):
+    p = Product.query.filter_by(id=pid).with_for_update().first()
+    if not p or not REPORT_DEMO:
+        return json_error("Không tìm thấy sản phẩm.", 404)
+    data = request.get_json(silent=True) or {}
+    if data.get("enabled") is False:
+        revoke(p)
+        p.is_active = False
+    else:
+        if sample_product(p) or not db.session.get(Listing, pid):
+            return json_error("Chỉ duyệt sản phẩm mới có nguồn và quy cách đóng gói. Hàng mẫu không thu tiền.", 409)
+        if not bank_enabled() or not ghn_ready():
+            return json_error("Chưa cấu hình đủ payOS và GHN.", 503)
+        if (data.get("enabled") is not True or data.get("sku") != p.sku or
+                data.get("price") != selling_price(p) or data.get("stock") != p.stock_quantity
+                or selling_price(p) <= 0 or p.stock_quantity <= 0):
+            return json_error("Kiểm tra và xác nhận lại mã hàng, giá và tồn kho.", 409)
+        db.session.merge(SaleApproval(product_id=pid, approved_by=g.current_user.id,
+                         price=selling_price(p), stock=p.stock_quantity, approved_at=utcnow()))
+        p.is_active = True
+    db.session.commit()
+    return jsonify(product=product_json(p))
+
+
+def live_order(order):
+    return order.id.startswith("FT-") and order.payment_provider == "payos"
+
+
+def real_cart(rows):
+    if not REPORT_DEMO:
+        return PAYMENT_MODE == "payos"
+    products = [db.session.get(Product, row.product_id) for row in rows]
+    if not products or all(sample_product(p) for p in products):
+        return False
+    if not all(approved(p) for p in products):
+        raise ValueError("Tách hàng mẫu khỏi đơn thật và bỏ sản phẩm chưa được duyệt.")
+    return True
 
 
 def ghn_request(path, body=None):
@@ -410,6 +487,8 @@ def destinations(province, hour):
 @app.get("/api/shipping/locations")
 @login_required
 def shipping_locations():
+    if not ghn_ready() or (REPORT_DEMO and not bank_enabled()):
+        return json_error("Chưa kết nối GHN.", 503)
     try:
         return jsonify(items=destinations(request.args.get("province", type=int), utcnow().strftime("%Y%m%d%H")))
     except ValueError as exc:
@@ -417,6 +496,10 @@ def shipping_locations():
 
 
 def delivery(data, rows):
+    if REPORT_DEMO and not real_cart(rows):
+        return data.get("region"), shipping_fee(data.get("region"))
+    if not ghn_ready() and REPORT_DEMO:
+        raise ValueError("GHN chưa sẵn sàng.")
     if not ghn_ready():
         return data.get("region"), shipping_fee(data.get("region"))
     hour = utcnow().strftime("%Y%m%d%H")
@@ -470,7 +553,7 @@ def shipping_fee(region):
 
 @app.get("/api/shipping")
 def shipping():
-    if ghn_ready():
+    if not REPORT_DEMO and ghn_ready():
         return jsonify(items=[], provider="ghn")
     try:
         regions = json.loads(os.getenv("SHIPPING_RATES_JSON", "{}"))
@@ -494,6 +577,7 @@ def flash_sales():
 def set_sale(product_id):
     p = Product.query.filter_by(id=product_id).with_for_update().first_or_404()
     data = request.get_json(silent=True) or {}
+    revoke(p)
     if data.get("active") is False:
         p.sale_price = p.sale_starts_at = p.sale_ends_at = None
     else:
@@ -548,7 +632,7 @@ def available_vouchers():
 
 
 def product_json(p: Product):
-    return {"demo":REPORT_DEMO, "id": p.id, "sku": p.sku, "name": p.name, "description": p.description,
+    return {"demo":sample_product(p), "payos":approved(p), "id": p.id, "sku": p.sku, "name": p.name, "description": p.description,
         "category": p.category, "price": selling_price(p), "unit": p.unit,
         "image_url": p.image_url, "image_source": p.image_source, "list_price": p.price,
         "sale_ends_at": p.sale_ends_at.isoformat()+"Z" if selling_price(p) < p.price else None,
@@ -559,7 +643,7 @@ def product_json(p: Product):
 
 
 def order_json(order: Order, include_items=True):
-    result = {"demo":REPORT_DEMO, "tracking":"GHN-THU-"+order.id if REPORT_DEMO and order.payment_status=="paid" else None,
+    result = {"demo":REPORT_DEMO and not live_order(order), "tracking":"GHN-THU-"+order.id if REPORT_DEMO and not live_order(order) and order.payment_status=="paid" else None,
               "id": order.id, "ordered_at": order.ordered_at.isoformat() + "Z",
         "recipient_name": order.recipient_name, "phone": order.phone, "address": order.address,
         "region": order.region, "latitude": float(order.latitude) if order.latitude is not None else None,
@@ -607,7 +691,7 @@ def health():
     try:
         db.session.execute(text("SELECT 1"))
         return jsonify(status="ok", database=DB_ENGINE, module="kiet-commerce-backend",
-            report_demo=REPORT_DEMO, data_policy="Simulated orders only" if REPORT_DEMO else "Only source-backed products and actual user transactions are stored.")
+            report_demo=REPORT_DEMO, data_policy="OCOP samples and independently approved listings" if REPORT_DEMO else "Only source-backed products and actual user transactions are stored.")
     except Exception:
         db.session.rollback()
         return json_error("Không thể kết nối cơ sở dữ liệu.", 503)
@@ -620,7 +704,7 @@ def register():
     email = str(data.get("email", "")).strip().lower()
     name = str(data.get("full_name", "")).strip()
     password = data.get("password", "")
-    if "@" not in email or len(email) > 191:
+    if "@" not in email or len(email) > 191 or email.endswith("@mualanh.example"):
         return json_error("Email không hợp lệ.")
     if not name or len(name) > 160:
         return json_error("Vui lòng nhập họ tên hợp lệ.")
@@ -712,6 +796,8 @@ def create_product():
             source_as_of = date.fromisoformat(str(data["source_as_of"]))
         except ValueError:
             return json_error("source_as_of phải theo định dạng YYYY-MM-DD.")
+    if REPORT_DEMO:
+        return json_error("Hãy dùng kênh người bán để khai báo nguồn và quy cách.", 409)
     p = Product(sku=str(data["sku"]).strip(), name=str(data["name"]).strip(),
         description=data.get("description"), category=data.get("category"), price=price,
         unit=data.get("unit"), stock_quantity=stock, producer_name=data.get("producer_name"),
@@ -732,16 +818,23 @@ def create_product():
 @app.patch("/api/products/<int:product_id>")
 @roles_required("admin", "staff")
 def update_product(product_id):
-    p = db.session.get(Product, product_id)
+    p = Product.query.filter_by(id=product_id).with_for_update().first()
     if not p: return json_error("Không tìm thấy sản phẩm.", 404)
     data = request.get_json(silent=True) or {}
     allowed = ("name", "description", "category", "unit", "producer_name", "region", "source_url", "is_active")
     for key in allowed:
         if key in data: setattr(p, key, data[key])
     if "price" in data:
-        try: p.price = money(data["price"])
+        try:
+            p.price = money(data["price"])
+            if not 0 < p.price <= 2147483647:
+                raise ValueError("Giá phải là số nguyên dương trong phạm vi cho phép.")
         except ValueError as exc: return json_error(str(exc))
+    if REPORT_DEMO and "sku" in data:
+        db.session.rollback()
+        return json_error("Không thể thay mã sản phẩm.", 409)
     if "sku" in data: p.sku = str(data["sku"]).strip()
+    revoke(p)
     db.session.commit()
     return jsonify(product=product_json(p))
 
@@ -764,11 +857,13 @@ def adjust_inventory():
     except (KeyError, TypeError, ValueError):
         return json_error("Cần product_id và change_quantity dạng số nguyên.")
     reason = str(data.get("reason", "")).strip()
-    if not change or not reason:
+    if not change or not reason or len(reason)>255 or type(data["change_quantity"]) is not int:
         return json_error("change_quantity phải khác 0 và cần lý do điều chỉnh.")
     p = db.session.execute(db.select(Product).where(Product.id == product_id).with_for_update()).scalar_one_or_none()
     if not p: return json_error("Không tìm thấy sản phẩm.", 404)
+    if p.stock_quantity + change > 2147483647: return json_error("Tồn kho vượt giới hạn.", 409)
     if p.stock_quantity + change < 0: return json_error("Tồn kho không thể âm.", 409)
+    revoke(p)
     p.stock_quantity += change
     db.session.add(InventoryMovement(product_id=p.id, change_quantity=change, reason=reason,
         reference=data.get("reference"), actor_user_id=g.current_user.id))
@@ -784,7 +879,7 @@ def get_cart():
     items, subtotal = [], 0
     for row in rows:
         p = db.session.get(Product, row.product_id)
-        if not p or not p.is_active: continue
+        if not p: continue
         line = selling_price(p) * row.quantity
         subtotal += line
         items.append({"product": product_json(p), "quantity": row.quantity, "line_total": line})
@@ -800,6 +895,12 @@ def add_cart_item():
     if quantity < 1: return json_error("Số lượng phải từ 1 trở lên.")
     p = db.session.get(Product, product_id)
     if not p or not p.is_active: return json_error("Sản phẩm không tồn tại.", 404)
+    if REPORT_DEMO:
+        if not sample_product(p) and (not approved(p) or not bank_enabled() or not ghn_ready()):
+            return json_error("Chưa xác nhận giá và tồn kho.", 409)
+        existing = CartItem.query.filter_by(user_id=g.current_user.id).all()
+        if any(sample_product(db.session.get(Product,r.product_id)) != sample_product(p) for r in existing):
+            return json_error("Vui lòng đặt riêng hàng mẫu và hàng thanh toán thật.", 409)
     item = CartItem.query.filter_by(user_id=g.current_user.id, product_id=product_id).first()
     new_quantity = quantity + (item.quantity if item else 0)
     if new_quantity > p.stock_quantity: return json_error("Số lượng vượt quá tồn kho hiện có.", 409)
@@ -847,6 +948,7 @@ def validate_voucher():
     try:
         cart_rows = CartItem.query.filter_by(user_id=g.current_user.id).all()
         subtotal = sum((selling_price(db.session.get(Product, x.product_id)) * x.quantity) for x in cart_rows)
+        if REPORT_DEMO and real_cart(cart_rows): raise ValueError("Mã ưu đãi mẫu không áp dụng cho đơn thật.")
         voucher, discount = calculate_voucher(data.get("code"), subtotal)
     except ValueError as exc: return json_error(str(exc), 422)
     return jsonify(code=voucher.code, subtotal=subtotal, discount=discount, total=subtotal-discount)
@@ -882,16 +984,27 @@ def create_voucher():
 @login_required
 def create_order():
     data = request.get_json(silent=True) or {}
-    if REPORT_DEMO:
+    if data.get("test_payos"):
+        return json_error("Đã đóng chế độ thử payOS.", 403)
+    rows = CartItem.query.filter_by(user_id=g.current_user.id).order_by(CartItem.product_id).with_for_update().all()
+    if not rows: return json_error("Giỏ hàng đang trống.", 409)
+    try:
+        live = real_cart(rows)
+    except ValueError as exc:
+        return json_error(str(exc), 409)
+    if REPORT_DEMO and live:
+        if data.get("accept_payos") is not True or data.get("voucher_code") or not bank_enabled():
+            return json_error("Vui lòng xác nhận thanh toán thật qua payOS, không áp dụng mã mẫu.", 409)
+    elif REPORT_DEMO:
+        if data.get("accept_payos"):
+            return json_error("Không thể thu tiền hàng mẫu.", 409)
         data = {**data, "recipient_name":"Khách mua hàng", "phone":"DEMO",
                 "address":"Điểm nhận mẫu", "channel":"demo", "latitude":None, "longitude":None}
     required = ("recipient_name", "phone", "address")
-    if any(not str(data.get(k, "")).strip() for k in required): return json_error("Cần recipient_name, phone và address.")
-    rows = CartItem.query.filter_by(user_id=g.current_user.id).order_by(CartItem.product_id).with_for_update().all()
-    if not rows: return json_error("Giỏ hàng đang trống.", 409)
+    if any(not str(data.get(k, "")).strip() for k in required): return json_error("Thiếu thông tin người nhận.")
     if not REPORT_DEMO and os.getenv("RENDER_EXTERNAL_URL") and PAYMENT_MODE != "payos":
         return json_error("Chưa mở bán. Hãy dùng phần tính thử, không giữ hàng thật.", 409)
-    if PAYMENT_MODE == "payos" and (not all(isinstance(data.get(k), str) and data[k].strip() for k in required)
+    if live and (not all(isinstance(data.get(k), str) and data[k].strip() for k in required)
             or len(data["address"]) > 512 or len(data["recipient_name"]) > 160
             or not data["phone"].isdigit() or not 9 <= len(data["phone"]) <= 12):
         return json_error("Kiểm tra lại tên, địa chỉ và số điện thoại.")
@@ -901,21 +1014,25 @@ def create_order():
         now = utcnow()
         locked_products = []
         for row in rows:
-            p = db.session.execute(db.select(Product).where(Product.id == row.product_id).with_for_update()).scalar_one_or_none()
+            p = db.session.execute(db.select(Product).where(Product.id == row.product_id).with_for_update().execution_options(populate_existing=True)).scalar_one_or_none()
             if not p or not p.is_active: raise ValueError("Một sản phẩm trong giỏ không còn kinh doanh.")
+            if REPORT_DEMO and live and (not approved(p, lock=True) or selling_price(p, now) != selling_price(p)):
+                raise ValueError("Giá hoặc tồn kho cần được xác nhận lại.")
             if p.stock_quantity < row.quantity: raise ValueError(f"Sản phẩm {p.name} không đủ tồn kho.")
             unit_price = selling_price(p, now)
             subtotal += unit_price * row.quantity
             locked_products.append((p, row.quantity, unit_price))
         voucher, discount = calculate_voucher(data.get("voucher_code"), subtotal) if data.get("voucher_code") else (None, 0)
+        if live and subtotal + fee - discount <= 0:
+            raise ValueError("Tổng tiền không hợp lệ.")
         if data.get("expected_total") != subtotal - discount + fee:
             raise ValueError("Tổng tiền đã thay đổi. Hãy tải lại giỏ hàng và xác nhận.")
-        order_id = ("ML-" if REPORT_DEMO else "FT-") + secrets.token_hex(6).upper()
+        order_id = ("ML-" if REPORT_DEMO and not live else "FT-") + secrets.token_hex(6).upper()
         order = Order(id=order_id, user_id=g.current_user.id, recipient_name=str(data["recipient_name"]).strip(),
             phone=str(data["phone"]).strip(), address=str(data["address"]).strip(), region=region,
             latitude=data.get("latitude"), longitude=data.get("longitude"), subtotal=subtotal,
             discount=discount, shipping_fee=fee, total=subtotal-discount+fee, voucher_code=voucher.code if voucher else None,
-            status="pending_payment", payment_status="unpaid", payment_provider=PAYMENT_MODE, channel=data.get("channel"),
+            status="pending_payment", payment_status="unpaid", payment_provider="payos" if live else PAYMENT_MODE, channel=data.get("channel"),
             article_id=data.get("article_id"), device_type=data.get("device_type"),
             utm_source=data.get("utm_source"), utm_medium=data.get("utm_medium"), utm_campaign=data.get("utm_campaign"))
         db.session.add(order)
@@ -932,7 +1049,7 @@ def create_order():
             region=order.region, device_type=order.device_type, utm_source=order.utm_source,
             utm_medium=order.utm_medium, utm_campaign=order.utm_campaign, article_id=order.article_id)
         db.session.commit()
-        return jsonify(order=order_json(order), payment={"mode": PAYMENT_MODE,
+        return jsonify(order=order_json(order), payment={"mode": order.payment_provider,
             "status": "not_started", "message": "Tạo đơn thành công."}), 201
     except ValueError as exc:
         db.session.rollback()
@@ -943,11 +1060,69 @@ def create_order():
         return json_error("Không thể tạo đơn hàng lúc này.", 500)
 
 
+@app.get("/api/management/dashboard")
+@roles_required("admin", "staff")
+def management_dashboard():
+    # Aggregate in MySQL. Do not return payment links, references or buyer details.
+    groups = db.session.query(Order.payment_provider, Order.payment_status, Order.status,
+                              db.func.count(Order.id), db.func.sum(Order.total)).group_by(
+                                  Order.payment_provider, Order.payment_status, Order.status).all()
+    summary = dict(orders=0, pending=0, confirmed=0, received=0, processing=0, shipping=0)
+    for provider, payment, status, count, amount in groups:
+        summary["orders"] += count
+        if status == "cancelled":
+            continue
+        if payment == "paid":
+            summary["confirmed"] += count
+
+        elif payment == "unpaid":
+            summary["pending"] += count
+        if status in ("processing", "shipping"):
+            summary[status] += count
+
+    summary["received"] = int(db.session.query(db.func.sum(Order.total)).join(
+        BankPayment, BankPayment.order_id==Order.id).filter(Order.id.like("FT-%"),
+        Order.payment_provider=="payos", Order.payment_status=="paid", BankPayment.verified_at.isnot(None)).scalar() or 0)
+    query = Order.query
+    stage = request.args.get("stage")
+    if stage in ("processing", "shipping", "completed", "cancelled"):
+        query = query.filter_by(status=stage)
+    elif stage in ("paid", "failed", "unpaid"):
+        query = query.filter(Order.payment_status == stage, Order.status != "cancelled")
+    elif stage == "live":
+        query = query.filter(Order.id.like("FT-%"), Order.payment_provider=="payos")
+    elif stage == "payos":
+        query = query.filter_by(payment_provider="payos")
+    code = request.args.get("code", "").strip()[:40]
+    if code:
+        query = query.filter(Order.id.contains(code, autoescape=True))
+    page = max(1, request.args.get("page", 1, type=int))
+    count = query.count()
+    page = min(page, max(1, (count+14)//15))
+    rows = query.order_by(Order.ordered_at.desc(), Order.id.desc()).offset((page-1)*15).limit(15).all()
+    lines = {o.id: [] for o in rows}
+    if lines:
+        for item in OrderItem.query.filter(OrderItem.order_id.in_(list(lines))).all():
+            lines[item.order_id].append(dict(name=item.product_name, quantity=item.quantity))
+    orders = [dict(id=o.id, date=o.ordered_at.isoformat()+"Z", total=o.total, fee=o.shipping_fee,
+                   status=o.status, payment=o.payment_status, provider=o.payment_provider, items=lines[o.id],
+                   live=live_order(o), can_ship=o.payment_status=="paid" and o.payment_provider==("sandbox-local" if REPORT_DEMO and not live_order(o) else "payos")
+                   and o.status in ("processing","shipping")) for o in rows]
+    listed = set(db.session.scalars(db.select(Listing.product_id)))
+    products = [dict(id=p.id, sku=p.sku, name=p.name, price=selling_price(p), stock=p.stock_quantity,
+                     eligible=REPORT_DEMO and not sample_product(p) and p.id in listed,
+                     sample=sample_product(p), payos=approved(p),
+                     unit=p.unit, active=p.is_active) for p in Product.query.order_by(Product.name).all()]
+    response = jsonify(summary=summary, orders=orders, count=count, page=page, products=products, sample=REPORT_DEMO, bank_ready=bank_enabled() and ghn_ready())
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 @app.get("/api/orders")
 @login_required
 def list_orders():
     query = Order.query.order_by(Order.ordered_at.desc())
-    if g.current_user.role not in ("admin", "staff"):
+    if request.args.get("mine") == "1" or g.current_user.role not in ("admin", "staff"):
         query = query.filter_by(user_id=g.current_user.id)
     return jsonify(items=[order_json(o, include_items=False) for o in query.limit(100).all()])
 
@@ -962,18 +1137,34 @@ def get_order(order_id):
     return jsonify(order=order_json(order))
 
 
+def release_inventory(order, actor=None):
+    # The caller holds the order lock and only releases a non-terminal reservation.
+    for item in OrderItem.query.filter_by(order_id=order.id).order_by(OrderItem.product_id).all():
+        p = Product.query.filter_by(id=item.product_id).with_for_update().one()
+        p.stock_quantity += item.quantity
+        db.session.add(InventoryMovement(product_id=p.id, change_quantity=item.quantity,
+            reason="order_cancelled_restore", reference=order.id, actor_user_id=actor))
+
+
+@app.post("/api/demo/orders/<order_id>/advance")
 @app.patch("/api/orders/<order_id>/status")
 @roles_required("admin", "staff")
 def update_order_status(order_id):
     data = request.get_json(silent=True) or {}
-    allowed = {"processing", "shipping", "completed", "cancelled"}
+    legacy = request.method == "POST"
+    if legacy and not REPORT_DEMO:
+        return json_error("Không có vận đơn thử.", 404)
+    allowed = {"shipping", "completed"} if legacy else {"shipping", "completed", "cancelled"}
     if data.get("status") not in allowed: return json_error("Trạng thái đơn hàng không hợp lệ.")
     order = db.session.execute(db.select(Order).where(Order.id == order_id).with_for_update()).scalar_one_or_none()
     if not order: return json_error("Không tìm thấy đơn hàng.", 404)
     if order.status == "completed" or order.status == "cancelled": return json_error("Đơn đã ở trạng thái kết thúc.", 409)
     if data["status"] != "cancelled" and order.payment_status != "paid": return json_error("Đơn chưa được thanh toán.", 409)
-    if data["status"] in ("shipping","completed") and order.payment_provider != "payos":
-        return json_error("Không giao đơn mô phỏng.", 409)
+    if legacy and live_order(order):
+        return json_error("Không có đơn thử.", 404)
+    provider = "sandbox-local" if REPORT_DEMO and not live_order(order) else "payos"
+    if data["status"] in ("shipping","completed") and order.payment_provider != provider:
+        return json_error("Đơn không đủ điều kiện giao hàng.", 409)
     if data["status"] != "cancelled" and {"processing":"shipping","shipping":"completed"}.get(order.status) != data["status"]:
         return json_error("Chuyển trạng thái không hợp lệ.", 409)
     if data["status"] == "cancelled":
@@ -984,11 +1175,7 @@ def update_order_status(order_id):
             used_voucher = Voucher.query.filter_by(code=order.voucher_code).with_for_update().first()
             if used_voucher and used_voucher.used_count > 0:
                 used_voucher.used_count -= 1
-        for item in OrderItem.query.filter_by(order_id=order.id).all():
-            p = Product.query.filter_by(id=item.product_id).with_for_update().one()
-            p.stock_quantity += item.quantity
-            db.session.add(InventoryMovement(product_id=p.id, change_quantity=item.quantity,
-                reason="order_cancelled_restore", reference=order.id, actor_user_id=g.current_user.id))
+        release_inventory(order, g.current_user.id)
     order.status = data["status"]
     db.session.commit()
     return jsonify(order=order_json(order))
@@ -1036,7 +1223,7 @@ def preview_checkout():
 
 @lru_cache(maxsize=1)
 def bank_client():
-    if REPORT_DEMO:
+    if REPORT_DEMO and not bank_enabled():
         raise RuntimeError("Bank connections disabled for reports")
     from payos import PayOS
     return PayOS(client_id=os.environ["PAYOS_CLIENT_ID"], api_key=os.environ["PAYOS_API_KEY"],
@@ -1049,21 +1236,38 @@ def bank_code(order):
 
 
 def reconcile(order, payment, notice=None):
-    if not payment or order.payment_reference != payment.link_id:
+    # A timeout after creating a link may leave only the order code. Never
+    # create a second request. Recover against payOS's signed lookup instead.
+    recovering = not payment and order.payment_reference == "requested-" + order.id
+    if not payment and not recovering:
+        if (not notice and not order.payment_reference and can_pay(order.status, order.payment_status)
+                and (utcnow()-order.ordered_at).total_seconds() >= 600):
+            release_inventory(order)
+            order.status, order.payment_status = "cancelled", "failed"
+            db.session.commit()
+            return jsonify(status="EXPIRED")
         return json_error("Chưa có phiên VietQR.", 409)
-    if notice and (notice.payment_link_id != payment.link_id or notice.amount != order.total
+    if payment and order.payment_reference != payment.link_id:
+        return json_error("Phiên VietQR không khớp.", 409)
+    if notice and ((payment and notice.payment_link_id != payment.link_id) or notice.amount != order.total
                    or notice.currency != "VND" or notice.code != "00"):
         return json_error("Thông báo không khớp đơn.", 409)
-    if payment.bank_reference:
+    if payment and payment.bank_reference:
         return jsonify(status="paid")
     if not can_pay(order.status, order.payment_status):
         return json_error("Đơn không còn chờ thanh toán.", 409)
     try:
-        info = bank_client().payment_requests.get(payment.link_id)
+        info = bank_client().payment_requests.get(bank_code(order) if recovering else payment.link_id)
     except Exception:
         return json_error("Chưa kết nối được payOS. Vui lòng kiểm tra lại.", 503)
-    if info.id != payment.link_id or info.order_code != bank_code(order) or info.amount != order.total:
+    if (not info.id or (payment and info.id != payment.link_id) or (notice and notice.payment_link_id != info.id)
+            or info.order_code != bank_code(order) or info.amount != order.total):
         return json_error("Liên kết không khớp đơn.", 409)
+    if info.status in ("CANCELLED", "EXPIRED") and not notice and not info.amount_paid and not info.transactions:
+        release_inventory(order)
+        order.status, order.payment_status = "cancelled", "failed"
+        db.session.commit()
+        return jsonify(status=info.status)
     if info.status != "PAID":
         if notice:
             return json_error("Chờ payOS cập nhật.", 503)
@@ -1072,6 +1276,10 @@ def reconcile(order, payment, notice=None):
             or info.transactions[0].amount != order.total or not info.transactions[0].reference.strip()
             or (notice and info.transactions[0].reference != notice.reference)):
         return json_error("Giao dịch cần đối soát thủ công.", 409)
+    if recovering:
+        payment = BankPayment(order_id=order.id, link_id=info.id, qr="", checkout_url="")
+        order.payment_reference = info.id
+        db.session.add(payment)
     payment.bank_reference = info.transactions[0].reference
     payment.verified_at = utcnow()
     order.payment_status, order.status = "paid", "processing"
@@ -1086,9 +1294,26 @@ def reconcile(order, payment, notice=None):
     return jsonify(status="paid")
 
 
+@app.post("/api/management/payos/confirm-webhook")
+@roles_required("admin", "staff")
+def confirm_webhook():
+    # The destination is pinned to the deployment, never taken from request data.
+    origin = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+    if not bank_enabled() or not origin.startswith("https://") or origin != os.getenv("PUBLIC_BASE_URL"):
+        return json_error("Cần kênh payOS và địa chỉ HTTPS của dịch vụ Render.", 503)
+    target = origin + "/api/payments/payos/webhook"
+    try:
+        result = bank_client().webhooks.confirm(target)
+        if result.webhook_url != target:
+            raise ValueError
+    except Exception:
+        return json_error("payOS chưa xác nhận được webhook. Kiểm tra kênh và thử lại.", 503)
+    return jsonify(confirmed=True)
+
+
 @app.post("/api/payments/payos/webhook")
 def bank_webhook():
-    if PAYMENT_MODE != "payos":
+    if not bank_enabled():
         return json_error("VietQR chưa bật.", 503)
     try:
         notice = bank_client().webhooks.verify(request.get_data())
@@ -1107,30 +1332,49 @@ def bank_webhook():
 @app.post("/api/payments/payos/check")
 @login_required
 def bank_session():
-    if PAYMENT_MODE != "payos":
+    if not bank_enabled():
         return json_error("VietQR chưa bật.", 503)
     data = request.get_json(silent=True) or {}
-    order = Order.query.filter_by(id=str(data.get("order_id", "")), user_id=g.current_user.id,
-                                  payment_provider="payos").with_for_update().first()
-    if not order:
+    query = Order.query.filter_by(id=str(data.get("order_id", "")), payment_provider="payos")
+    if not request.path.endswith("/check") or g.current_user.role not in ("staff","admin"):
+        query = query.filter_by(user_id=g.current_user.id)
+    order = query.with_for_update().first()
+    if not order or not live_order(order):
         return json_error("Không tìm thấy đơn VietQR.", 404)
     payment = BankPayment.query.filter_by(order_id=order.id).with_for_update().first()
     if request.path.endswith("/check"):
         return reconcile(order, payment)
     if not can_pay(order.status, order.payment_status) or order.total <= 0:
         return json_error("Đơn không thể thanh toán.", 409)
+    if payment and REPORT_DEMO and (utcnow() - order.ordered_at).total_seconds() >= 600:
+        return json_error("Mã có thể đã hết hạn. Hãy kiểm tra giao dịch trong Đơn hàng.",409)
     if not payment:
         from payos.types import CreatePaymentLinkRequest
         url = os.environ["PUBLIC_BASE_URL"].rstrip("/") + "/don-hang"
+        options = {}
+        if REPORT_DEMO:
+            # Persist before the outbound call. Never retry an ambiguous creation.
+            if order.payment_reference:
+                return json_error("Đã gửi yêu cầu. Kiểm tra kênh payOS trước khi tiếp tục.", 409)
+            deadline = int(order.ordered_at.replace(tzinfo=timezone.utc).timestamp()) + 600
+            if deadline <= int(datetime.now(timezone.utc).timestamp()):
+                return json_error("Đơn đã quá thời gian mở mã thanh toán.",409)
+            options["expired_at"] = deadline
+            order.payment_reference = "requested-" + order.id
+            db.session.commit()
         try:
             link = bank_client().payment_requests.create(CreatePaymentLinkRequest(
                 order_code=bank_code(order), amount=order.total, description=order.id[3:],
-                return_url=url, cancel_url=url))
+                return_url=url, cancel_url=url, **options))
         except Exception:
             return json_error("Không tạo được mã VietQR. Kiểm tra payOS trước khi thử lại.", 503)
         if (link.amount != order.total or link.order_code != bank_code(order) or link.currency != "VND"
                 or not link.qr_code or not link.checkout_url.startswith("https://pay.payos.vn/")):
             return json_error("Dữ liệu payOS không khớp.", 409)
+        if REPORT_DEMO:
+            order = Order.query.filter_by(id=order.id).populate_existing().with_for_update().one()
+            if not can_pay(order.status, order.payment_status):
+                return json_error("Trạng thái đơn đã thay đổi. Hãy xem lại đơn hàng.", 409)
         payment = BankPayment(order_id=order.id, link_id=link.payment_link_id, qr=link.qr_code,
                               checkout_url=link.checkout_url)
         order.payment_reference = payment.link_id
@@ -1153,7 +1397,7 @@ def create_sandbox_payment():
     data = request.get_json(silent=True) or {}
     order = Order.query.filter_by(id=str(data.get("order_id", ""))).with_for_update().first()
     if not order: return json_error("Không tìm thấy đơn hàng.", 404)
-    if order.user_id != g.current_user.id and g.current_user.role not in ("admin", "staff"):
+    if order.user_id != g.current_user.id:
         return json_error("Bạn không có quyền thanh toán đơn này.", 403)
     if not can_pay(order.status, order.payment_status):
         return json_error("Đơn không còn chờ thanh toán.", 409)
@@ -1193,7 +1437,7 @@ def confirm_sandbox_payment():
         return json_error("Thiếu mã phiên.")
     order = Order.query.filter_by(payment_reference=reference, payment_provider="sandbox-local").with_for_update().first()
     if not order: return json_error("Không tìm thấy phiên Sandbox.", 404)
-    if order.user_id != g.current_user.id and g.current_user.role not in ("admin", "staff"):
+    if order.user_id != g.current_user.id:
         return json_error("Bạn không có quyền xác nhận phiên này.", 403)
     if not can_pay(order.status, order.payment_status):
         return json_error("Đơn không còn chờ thanh toán.", 409)
@@ -1272,6 +1516,8 @@ def capture_event():
 # -------------------------------- Security ----------------------------------
 @app.before_request
 def protect_state_changes():
+    if request.endpoint == "bank_webhook":
+        return  # Authenticated separately by payOS signature.
     if request.method in {"POST", "PATCH", "PUT", "DELETE"} and session.get("user_id"):
         # Login/register establish the session; all later authenticated writes
         # require the token returned by GET /api/auth/me.
@@ -1348,23 +1594,6 @@ def demo_guest():
     return jsonify(demo=True)
 
 
-@app.post("/api/demo/orders/<order_id>/advance")
-@login_required
-def advance_demo(order_id):
-    if not REPORT_DEMO:
-        return json_error("Không có vận đơn demo.", 404)
-    order = Order.query.filter_by(id=order_id, user_id=g.current_user.id,
-                                  payment_provider="sandbox-local", payment_status="paid").with_for_update().first()
-    if not order:
-        return json_error("Không tìm thấy đơn demo đã thanh toán.", 404)
-    target = {"processing":"shipping", "shipping":"completed"}.get(order.status)
-    if not target or (request.get_json(silent=True) or {}).get("status") != target:
-        return json_error("Trạng thái vận chuyển đã thay đổi.", 409)
-    order.status = target
-    db.session.commit()
-    return jsonify(order=order_json(order))
-
-
 @app.get("/api/catalog/stock/<sku>")
 def stock_by_sku(sku):
     # Read-only endpoint used by the static QR pages. Never expose customer data.
@@ -1378,6 +1607,18 @@ def stock_by_sku(sku):
     response.headers["Access-Control-Allow-Origin"] = "https://ngdangkhoa0605-web.github.io"
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
+def seed_report_manager():
+    # Provision only a new staff identity. Never elevate an existing registration.
+    password_hash = os.getenv("REPORT_MANAGER_PASSWORD_HASH", "")
+    if not password_hash.startswith("scrypt:") or len(password_hash) > 255:
+        return
+    email = "quanly@mualanh.example"
+    if User.query.filter_by(email=email).first() is None:
+        db.session.add(User(email=email, full_name="Quản lý Mùa Lành", role="staff",
+                            password_hash=password_hash))
+        db.session.commit()
 
 
 def seed_report():
@@ -1418,6 +1659,7 @@ with app.app_context():
     db.create_all()
     if REPORT_DEMO:
         seed_report()
+        seed_report_manager()
     # Create integration views only when absent; views are read-only for consumers.
     dialect = db.engine.dialect.name
     view_sql = [
