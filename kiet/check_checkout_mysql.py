@@ -34,7 +34,7 @@ def exercise():
     client.environ_base["HTTP_X_CSRF_TOKEN"] = client.get("/api/auth/me").json["csrf_token"]
     post("cart/items", 409, product_id=product_id, quantity=2)
     post("cart/items", 201, product_id=product_id, quantity=1)
-    details = dict(recipient_name="TEST", phone="TEST", address="TEST", region="urban")
+    details = dict(recipient_name="TEST", phone="0000000000", address="TEST", region="urban")
     post("orders", 409, expected_total=50000, **details)
     order = post("orders", 201, expected_total=65500, **details)["order"]
     assert order["total"] == 65500 and not client.get("/api/cart").json["items"]
@@ -100,7 +100,56 @@ def exercise_bank(client, post, product_id, details):
             assert CommerceEvent.query.filter_by(order_id=oid, event_name="purchase").count() == 1
             db.session.remove()
             db.engine.dispose()
+        exercise_managed(client, post, oid, product_id)
     sdk.close()
+
+
+def exercise_managed(client, post, oid, pid):
+    from app import app, db, User, destinations
+
+    def role(name):
+        with app.app_context():
+            User.query.filter_by(email="checkout@example.invalid").one().role = name
+            db.session.commit()
+
+    feedback = dict(order_id=oid, product_id=pid, rating=5)
+    post("reviews", 403, **feedback)
+    post("seller", 403)
+    role("seller")
+    item = dict(name="TEST", sku="TEST", price=50000, unit="TEST", producer_name="TEST",
+                source_as_of="2025-02-14", source_url="https://example.invalid/source",
+                image_url="https://example.invalid/photo", image_source="https://example.invalid/source",
+                category="TEST", region="TEST", grams=200, length=12, width=10, height=3, stock_quantity=3)
+    submitted = post("seller", 201, **item)["product"]
+    assert not submitted["is_active"]
+    product_url = "/api/products/" + str(submitted["id"])
+    assert client.get(product_url).status_code == 404
+    assert client.patch(product_url,json={"is_active":True}).status_code == 403
+    role("admin")
+    assert client.patch(product_url,json={"is_active":True}).status_code == 200
+    assert client.get(product_url).json["product"]["shop"]
+    assert any(i["id"]==submitted["id"] and i["shop"] for i in client.get("/api/products").json["items"])
+    for step in ("shipping", "completed"):
+        assert client.patch("/api/orders/"+oid+"/status",json={"status":step}).status_code == 200
+    role("customer")
+    post("reviews", 201, **feedback)
+    post("reviews", 409, **feedback)
+    assert client.get("/api/products/"+str(pid)).json["product"]["reviews"] == 1
+    post("cart/items", 201, product_id=submitted["id"], quantity=2)
+    with patch("app.ghn_ready", return_value=True), patch("app.ghn_request") as ghn:
+        destinations.cache_clear()
+        ghn.side_effect = [[{"_id":2,"name":"TEST WARD"}],[{"_id":1,"name":"TEST PROVINCE"}],{"total":15500}]
+        place = dict(province=1,ward=2,address="TEST")
+        assert post("shipping/quote", 200, **place)["fee"] == 15500
+        assert ghn.call_args.args[1]["weight"] == 400
+        assert ghn.call_args.args[1]["height"] == 6
+        post("shipping/quote", 400, province=1,ward=3,address="TEST")
+        ghn.side_effect = [{"total":16000}]
+        post("orders", 409, recipient_name="TEST", phone="0000000000", expected_total=115500, **place)
+        destinations.cache_clear()
+    with app.app_context():
+        db.engine.dispose()
+
 
 
 if __name__ == "__main__":
@@ -112,7 +161,7 @@ if __name__ == "__main__":
         cursor.execute(f"CREATE DATABASE {name} CHARACTER SET utf8mb4")
         try:
             with patch.dict(os.environ, DB_HOST=host, DB_NAME=name, DB_ENGINE="mysql",
-                            PAYMENT_MODE="sandbox", DB_TLS="0", DATABASE_URL="",
+                            RENDER_EXTERNAL_URL="", GHN_TOKEN="", GHN_SHOP_ID="", PAYMENT_MODE="sandbox", DB_TLS="0", DATABASE_URL="",
                             SHIPPING_RATES_JSON=json.dumps({"urban": 15500})):
                 exercise()
             print("MySQL checkout and sandbox + mocked payOS passed")

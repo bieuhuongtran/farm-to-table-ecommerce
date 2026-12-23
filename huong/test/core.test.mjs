@@ -52,3 +52,16 @@ test("OCOP records support plain Vietnamese, region, producer and category filte
   assert.deepEqual(filterProducts([plum], {inStock:true}), []);
   assert.equal(displayRecord({name:"Mật ong Hồ Sâm"}).category,"Mật ong");
 });
+
+import { readFileSync } from "node:fs";
+import { photos, byId } from "../src/photos.mjs";
+test("each sourced OCOP reference has a local photo and credits", () => {
+  const csv = readFileSync(new URL("../../khoa/data/ocop_sonla_public.csv", import.meta.url),"utf8");
+  for (const id of csv.match(/^OCOP-SL-\d+/gm)) {
+    const photo = photos[byId[id]];
+    assert.ok(photo?.author && photo.file && photo.url.startsWith("https://commons.wikimedia.org/"));
+    assert.ok(photo.license==="Public domain" || photo.terms.includes("creativecommons.org/"));
+    const bytes = readFileSync(new URL("../assets/commons/"+byId[id]+".jpg",import.meta.url));
+    assert.equal(bytes.readUInt16BE(0),0xffd8);
+  }
+});

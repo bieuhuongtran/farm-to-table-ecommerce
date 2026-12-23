@@ -688,3 +688,13 @@ img { display: block; max-width: 100%; }
 @media(max-width:355px) {
   .header-actions .search-shortcut { display:none; }
 }
+
+.record-art.real-photo { overflow:hidden; background:#edf2e8; }
+.record-art.real-photo img { position:absolute; inset:0; height:100%; width:100%; object-fit:cover; }
+.record-art.real-photo small { background:#123321e0; color:white; padding:4px 8px; border-radius:6px; }
+.record-detail .credits { font-size:13px; overflow-wrap:anywhere; }
+.credits a { text-decoration:underline; }
+.ops { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:14px; margin:16px 0; align-items:end; }
+.ops input,.ops select { box-sizing:border-box; display:block; width:100%; padding:10px; background:white; border:1px solid #96af98; border-radius:8px; margin-top:5px; }
+.order-details .ops { display:flex; flex-wrap:wrap; }
+.order-details > div { flex-wrap:wrap; }

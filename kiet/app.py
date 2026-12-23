@@ -285,6 +285,172 @@ def selling_price(product, now=None):
     return product.price
 
 
+class Listing(db.Model):
+    __tablename__ = "kiet_listings"
+    product_id = db.Column(db.Integer, db.ForeignKey("kiet_products.id"), primary_key=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey("kiet_users.id"), nullable=False)
+    grams = db.Column(db.Integer, nullable=False)
+    length = db.Column(db.Integer, nullable=False)
+    width = db.Column(db.Integer, nullable=False)
+    height = db.Column(db.Integer, nullable=False)
+
+
+class Review(db.Model):
+    __tablename__ = "kiet_reviews"
+    order_id = db.Column(db.String(40), db.ForeignKey("kiet_orders.id"), primary_key=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("kiet_products.id"), primary_key=True)
+    rating = db.Column(db.Integer, nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+
+@app.post("/api/reviews")
+@login_required
+def review_purchase():
+    data = request.get_json(silent=True) or {}
+    rating, pid = data.get("rating"), data.get("product_id")
+    if type(rating) is not int or not 1 <= rating <= 5 or type(pid) is not int:
+        return json_error("Chọn từ 1 đến 5 sao.")
+    order = Order.query.filter_by(id=str(data.get("order_id")), user_id=g.current_user.id,
+        payment_status="paid", status="completed", payment_provider="payos").first()
+    if not order or not OrderItem.query.filter_by(order_id=order.id, product_id=pid).first():
+        return json_error("Chỉ được đánh giá sản phẩm đã mua và nhận.", 403)
+    db.session.add(Review(order_id=order.id, product_id=pid, rating=rating))
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return json_error("Đã đánh giá sản phẩm trong đơn này.", 409)
+    return jsonify(saved=True), 201
+
+
+@app.get("/api/seller")
+@roles_required("seller", "admin", "staff")
+def seller_items():
+    rows = db.select(Product, Listing).join(Listing, Product.id == Listing.product_id)
+    if g.current_user.role == "seller":
+        rows = rows.where(Listing.owner_id == g.current_user.id)
+    return jsonify(items=[dict(product_json(p), grams=l.grams, dimensions=[l.length,l.width,l.height])
+                          for p,l in db.session.execute(rows)])
+
+
+@app.post("/api/seller")
+@roles_required("seller", "admin", "staff")
+def submit_listing():
+    from datetime import date
+    data = request.get_json(silent=True) or {}
+    try:
+        fields = {}
+        for key, limit in dict(sku=80, name=255, producer_name=255, category=128, unit=64,
+                               region=255, source_url=1024, image_url=1024, image_source=1024).items():
+            value = data[key].strip()
+            if not value or len(value) > limit:
+                raise ValueError
+            if key in ("image_url","image_source","source_url"):
+                url = urllib.parse.urlsplit(value)
+                if url.scheme != "https" or not url.hostname or url.username or url.password:
+                    raise ValueError
+            fields[key] = value
+        fields["source_as_of"] = date.fromisoformat(data["source_as_of"])
+        if fields["source_as_of"] > date.today():
+            raise ValueError
+        for k in ("grams","length","width","height","stock_quantity","price"):
+            if type(data[k]) is not int or not 0 < data[k] <= 2147483647:
+                raise ValueError
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return json_error("Kiểm tra thông tin nguồn, ảnh HTTPS, ngày và các số nguyên dương.")
+    p = Product(**fields, price=data["price"], stock_quantity=data["stock_quantity"], is_active=False)
+    db.session.add(p)
+    try:
+        db.session.flush()
+        db.session.add(Listing(product_id=p.id, owner_id=g.current_user.id,
+                               **{k:data[k] for k in ("grams","length","width","height")}))
+        db.session.add(InventoryMovement(product_id=p.id, change_quantity=p.stock_quantity,
+                                        reason="seller_opening_stock", actor_user_id=g.current_user.id))
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return json_error("SKU đã được sử dụng.", 409)
+    return jsonify(product=product_json(p)), 201
+
+
+def ghn_ready():
+    return bool(os.getenv("GHN_TOKEN") and os.getenv("GHN_SHOP_ID"))
+
+
+def ghn_request(path, body=None):
+    import httpx
+    if not ghn_ready():
+        raise ValueError("Chưa kết nối GHN.")
+    try:
+        result = httpx.request("POST" if body else "GET",
+            "https://online-gateway.ghn.vn/shiip/public-api/" + path,
+            headers={"Token": os.environ["GHN_TOKEN"], "ShopId": os.environ["GHN_SHOP_ID"]},
+            json=body, timeout=6).raise_for_status().json()
+        if result["code"] != 200 or not result.get("data"):
+            raise ValueError
+        return result["data"]
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        raise ValueError("Không nhận được phản hồi hợp lệ từ GHN.") from None
+
+
+@lru_cache(maxsize=64)
+def destinations(province, hour):
+    endpoint = ("ward/all-by-province-id?province_id=" + str(province) + "&" if province else "province/all?")
+    rows = ghn_request("v3/master-data/" + endpoint + "offset=0&limit=200")
+    return {str(r["_id"]):r["name"] for r in rows if r.get("status",1)==1}
+
+
+@app.get("/api/shipping/locations")
+@login_required
+def shipping_locations():
+    try:
+        return jsonify(items=destinations(request.args.get("province", type=int), utcnow().strftime("%Y%m%d%H")))
+    except ValueError as exc:
+        return json_error(str(exc), 503)
+
+
+def delivery(data, rows):
+    if not ghn_ready():
+        return data.get("region"), shipping_fee(data.get("region"))
+    hour = utcnow().strftime("%Y%m%d%H")
+    try:
+        province, ward = str(int(data["province"])), str(int(data["ward"]))
+        region = destinations(int(province), hour)[ward] + ", " + destinations(None, hour)[province]
+    except (TypeError, KeyError, ValueError):
+        raise ValueError("Chọn tỉnh và phường/xã hợp lệ.")
+    address = str(data.get("address") or "").strip()
+    if not address or not rows:
+        raise ValueError("Thiếu địa chỉ hoặc giỏ hàng.")
+    weight = length = width = height = 0
+    for row in rows:
+        package = db.session.get(Listing, row.product_id)
+        if not package:
+            raise ValueError("Chưa có kích thước đóng gói cho sản phẩm này.")
+        weight += package.grams * row.quantity
+        length, width = max(length, package.length), max(width, package.width)
+        height += package.height * row.quantity
+    if weight >= 20000:
+        raise ValueError("Vui lòng chia kiện dưới 20 kg.")
+    # GHN defaults the origin to the registered ShopId. Quote one stacked parcel.
+    quote = ghn_request("v2/shipping-order/fee", dict(service_type_id=2, weight=weight,
+        length=length, width=width, height=height, is_new_to_address=True, to_ward_id_v2=int(ward),
+        to_address_v2=address + ", " + region))
+    if type(quote.get("total")) is not int or quote["total"] < 0:
+        raise ValueError("GHN chưa trả về phí giao hàng.")
+    return region, quote["total"]
+
+
+@app.post("/api/shipping/quote")
+@login_required
+def delivery_quote():
+    try:
+        region, fee = delivery(request.get_json(silent=True) or {},
+                               CartItem.query.filter_by(user_id=g.current_user.id).all())
+        return jsonify(region=region, fee=fee)
+    except ValueError as exc:
+        return json_error(str(exc))
+
+
 def shipping_fee(region):
     rates = json.loads(os.getenv("SHIPPING_RATES_JSON", "{}"))
     if not isinstance(rates, dict) or not isinstance(region, str) or not region.strip():
@@ -297,6 +463,8 @@ def shipping_fee(region):
 
 @app.get("/api/shipping")
 def shipping():
+    if ghn_ready():
+        return jsonify(items=[], provider="ghn")
     try:
         regions = json.loads(os.getenv("SHIPPING_RATES_JSON", "{}"))
         if not isinstance(regions, dict):
@@ -500,7 +668,9 @@ def list_products():
     if category:
         query = query.filter_by(category=category)
     rows = query.order_by(Product.name.asc()).all()
-    return jsonify(items=[product_json(p) for p in rows], count=len(rows), payment_mode=PAYMENT_MODE)
+    owners = dict(db.session.execute(db.select(Listing.product_id, Listing.owner_id)).all())
+    return jsonify(items=[dict(product_json(p), shop=owners.get(p.id)) for p in rows],
+                   count=len(rows), payment_mode=PAYMENT_MODE)
 
 
 @app.get("/api/products/<int:product_id>")
@@ -508,7 +678,10 @@ def get_product(product_id):
     p = db.session.get(Product, product_id)
     if not p or not p.is_active:
         return json_error("Không tìm thấy sản phẩm.", 404)
-    return jsonify(product=product_json(p))
+    rating, count = db.session.query(db.func.avg(Review.rating), db.func.count(Review.rating)).filter(
+        Review.product_id == product_id).one()
+    listing = db.session.get(Listing, product_id)
+    return jsonify(product=dict(product_json(p), shop=listing.owner_id if listing else None, rating=round(float(rating),1) if count else None, reviews=count))
 
 
 @app.post("/api/products")
@@ -705,8 +878,14 @@ def create_order():
     if any(not str(data.get(k, "")).strip() for k in required): return json_error("Cần recipient_name, phone và address.")
     rows = CartItem.query.filter_by(user_id=g.current_user.id).order_by(CartItem.product_id).with_for_update().all()
     if not rows: return json_error("Giỏ hàng đang trống.", 409)
+    if os.getenv("RENDER_EXTERNAL_URL") and PAYMENT_MODE != "payos":
+        return json_error("Chưa mở bán. Hãy dùng phần tính thử, không giữ hàng thật.", 409)
+    if PAYMENT_MODE == "payos" and (not all(isinstance(data.get(k), str) and data[k].strip() for k in required)
+            or len(data["address"]) > 512 or len(data["recipient_name"]) > 160
+            or not data["phone"].isdigit() or not 9 <= len(data["phone"]) <= 12):
+        return json_error("Kiểm tra lại tên, địa chỉ và số điện thoại.")
     try:
-        fee = shipping_fee(data.get("region"))
+        region, fee = delivery(data, rows)
         subtotal = 0
         now = utcnow()
         locked_products = []
@@ -722,7 +901,7 @@ def create_order():
             raise ValueError("Tổng tiền đã thay đổi. Hãy tải lại giỏ hàng và xác nhận.")
         order_id = "FT-" + secrets.token_hex(6).upper()
         order = Order(id=order_id, user_id=g.current_user.id, recipient_name=str(data["recipient_name"]).strip(),
-            phone=str(data["phone"]).strip(), address=str(data["address"]).strip(), region=data.get("region"),
+            phone=str(data["phone"]).strip(), address=str(data["address"]).strip(), region=region,
             latitude=data.get("latitude"), longitude=data.get("longitude"), subtotal=subtotal,
             discount=discount, shipping_fee=fee, total=subtotal-discount+fee, voucher_code=voucher.code if voucher else None,
             status="pending_payment", payment_status="unpaid", payment_provider=PAYMENT_MODE, channel=data.get("channel"),
@@ -782,6 +961,10 @@ def update_order_status(order_id):
     if not order: return json_error("Không tìm thấy đơn hàng.", 404)
     if order.status == "completed" or order.status == "cancelled": return json_error("Đơn đã ở trạng thái kết thúc.", 409)
     if data["status"] != "cancelled" and order.payment_status != "paid": return json_error("Đơn chưa được thanh toán.", 409)
+    if data["status"] in ("shipping","completed") and order.payment_provider != "payos":
+        return json_error("Không giao đơn mô phỏng.", 409)
+    if data["status"] != "cancelled" and {"processing":"shipping","shipping":"completed"}.get(order.status) != data["status"]:
+        return json_error("Chuyển trạng thái không hợp lệ.", 409)
     if data["status"] == "cancelled":
         if order.payment_provider == "payos" and order.payment_reference:
             return json_error("Cần xử lý liên kết hoặc hoàn tiền tại payOS trước khi hủy.", 409)
@@ -1100,6 +1283,17 @@ def method_not_allowed(_error): return jsonify(error="Phương thức HTTP khôn
 def internal_error(_error):
     db.session.rollback()
     return jsonify(error="Đã xảy ra lỗi máy chủ."), 500
+
+
+@app.cli.command("approve-seller")
+def approve_seller_command():
+    """Grant seller access to an existing, independently verified customer."""
+    email = input("Verified seller email: ").strip().lower()
+    user = User.query.filter_by(email=email, is_active=True, role="customer").first()
+    if not user or input("Confirm exact user ID " + str(user.id) + ": ").strip() != str(user.id):
+        raise SystemExit("Không thay đổi quyền.")
+    user.role = "seller"
+    db.session.commit()
 
 
 @app.cli.command("create-admin")

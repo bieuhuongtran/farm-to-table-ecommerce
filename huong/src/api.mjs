@@ -27,6 +27,14 @@ async function request(path, { method = "GET", body, csrfToken, signal } = {}) {
 }
 
 export const api = {
+  seller: () => request("/api/seller"),
+  submitItem: (body, csrfToken) => request("/api/seller", {method:"POST",body,csrfToken}),
+  publish: (id, is_active, csrfToken) => request(`/api/products/${id}`,{method:"PATCH",body:{is_active},csrfToken}),
+  stock: (body, csrfToken) => request("/api/inventory/adjust",{method:"POST",body,csrfToken}),
+  review: (body, csrfToken) => request("/api/reviews",{method:"POST",body,csrfToken}),
+  moveOrder: (id,status,csrfToken) => request(`/api/orders/${id}/status`,{method:"PATCH",body:{status},csrfToken}),
+  locations: (id="") => request("/api/shipping/locations?province="+encodeURIComponent(id)),
+  quote: (body,csrfToken) => request("/api/shipping/quote",{method:"POST",body,csrfToken}),
   request,
   shipping: () => request("/api/shipping"),
   vouchers: () => request("/api/vouchers"),
