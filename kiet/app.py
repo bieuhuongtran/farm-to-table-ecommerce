@@ -65,7 +65,14 @@ else:
     raise RuntimeError("DB_ENGINE chỉ hỗ trợ sqlite hoặc mysql.")
 
 db = SQLAlchemy(app)
-PAYMENT_MODE = os.getenv("PAYMENT_MODE", "sandbox").lower()
+REPORT_DEMO = os.getenv("REPORT_DEMO") == "1"
+TABLE_PREFIX = "kiet_demo_" if REPORT_DEMO else "kiet_"
+if REPORT_DEMO:
+    app.config["SESSION_COOKIE_NAME"] = "mualanh_report"
+    os.environ["SHIPPING_RATES_JSON"] = json.dumps({
+        "GHN demo · Nội tỉnh": 15500, "GHN demo · Liên tỉnh": 29000,
+        "GHN demo · Giao nhanh": 42000})
+PAYMENT_MODE = "sandbox" if REPORT_DEMO else os.getenv("PAYMENT_MODE", "sandbox").lower()
 if PAYMENT_MODE not in {"sandbox", "payos"}:
     raise RuntimeError("Invalid PAYMENT_MODE")
 if PAYMENT_MODE == "payos" and (
@@ -77,7 +84,7 @@ if PAYMENT_MODE == "payos" and (
 
 
 class BankPayment(db.Model):
-    __tablename__ = "kiet_bank_payments"
+    __tablename__ = TABLE_PREFIX + "bank_payments"
     order_id = db.Column(db.String(64), primary_key=True)
     link_id = db.Column(db.String(128), unique=True, nullable=False)
     qr = db.Column(db.Text, nullable=False)
@@ -106,7 +113,7 @@ def json_error(message: str, status: int = 400):
 
 
 class User(db.Model):
-    __tablename__ = "kiet_users"
+    __tablename__ = TABLE_PREFIX + "users"
     id = db.Column(db.Integer, primary_key=True)
     email = db.Column(db.String(191), unique=True, nullable=False, index=True)
     full_name = db.Column(db.String(160), nullable=False)
@@ -117,7 +124,7 @@ class User(db.Model):
 
 
 class Product(db.Model):
-    __tablename__ = "kiet_products"
+    __tablename__ = TABLE_PREFIX + "products"
     id = db.Column(db.Integer, primary_key=True)
     sku = db.Column(db.String(80), unique=True, nullable=False, index=True)
     name = db.Column(db.String(255), nullable=False)
@@ -141,21 +148,21 @@ class Product(db.Model):
 
 
 class InventoryMovement(db.Model):
-    __tablename__ = "kiet_inventory_movements"
+    __tablename__ = TABLE_PREFIX + "inventory_movements"
     id = db.Column(db.Integer, primary_key=True)
-    product_id = db.Column(db.Integer, db.ForeignKey("kiet_products.id"), nullable=False, index=True)
+    product_id = db.Column(db.Integer, db.ForeignKey(TABLE_PREFIX + "products.id"), nullable=False, index=True)
     change_quantity = db.Column(db.Integer, nullable=False)
     reason = db.Column(db.String(255), nullable=False)
     reference = db.Column(db.String(191))
-    actor_user_id = db.Column(db.Integer, db.ForeignKey("kiet_users.id"))
+    actor_user_id = db.Column(db.Integer, db.ForeignKey(TABLE_PREFIX + "users.id"))
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
 
 class CartItem(db.Model):
-    __tablename__ = "kiet_cart_items"
+    __tablename__ = TABLE_PREFIX + "cart_items"
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey("kiet_users.id"), nullable=False, index=True)
-    product_id = db.Column(db.Integer, db.ForeignKey("kiet_products.id"), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey(TABLE_PREFIX + "users.id"), nullable=False, index=True)
+    product_id = db.Column(db.Integer, db.ForeignKey(TABLE_PREFIX + "products.id"), nullable=False)
     quantity = db.Column(db.Integer, nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
@@ -163,7 +170,7 @@ class CartItem(db.Model):
 
 
 class Voucher(db.Model):
-    __tablename__ = "kiet_vouchers"
+    __tablename__ = TABLE_PREFIX + "vouchers"
     id = db.Column(db.Integer, primary_key=True)
     code = db.Column(db.String(64), unique=True, nullable=False, index=True)
     discount_type = db.Column(db.String(16), nullable=False)  # percent | fixed
@@ -178,9 +185,9 @@ class Voucher(db.Model):
 
 
 class Order(db.Model):
-    __tablename__ = "kiet_orders"
+    __tablename__ = TABLE_PREFIX + "orders"
     id = db.Column(db.String(40), primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey("kiet_users.id"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey(TABLE_PREFIX + "users.id"), nullable=False, index=True)
     ordered_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
     recipient_name = db.Column(db.String(160), nullable=False)
     phone = db.Column(db.String(32), nullable=False)
@@ -206,10 +213,10 @@ class Order(db.Model):
 
 
 class OrderItem(db.Model):
-    __tablename__ = "kiet_order_items"
+    __tablename__ = TABLE_PREFIX + "order_items"
     id = db.Column(db.Integer, primary_key=True)
-    order_id = db.Column(db.String(40), db.ForeignKey("kiet_orders.id"), nullable=False, index=True)
-    product_id = db.Column(db.Integer, db.ForeignKey("kiet_products.id"), nullable=False)
+    order_id = db.Column(db.String(40), db.ForeignKey(TABLE_PREFIX + "orders.id"), nullable=False, index=True)
+    product_id = db.Column(db.Integer, db.ForeignKey(TABLE_PREFIX + "products.id"), nullable=False)
     # Set only when a real supplier batch identifier has been provided.
     batch_id = db.Column(db.String(100))
     product_sku = db.Column(db.String(80), nullable=False)
@@ -219,11 +226,11 @@ class OrderItem(db.Model):
 
 
 class CommerceEvent(db.Model):
-    __tablename__ = "kiet_events"
+    __tablename__ = TABLE_PREFIX + "events"
     id = db.Column(db.Integer, primary_key=True)
     event_name = db.Column(db.String(64), nullable=False, index=True)
     happened_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
-    user_id = db.Column(db.Integer, db.ForeignKey("kiet_users.id"))
+    user_id = db.Column(db.Integer, db.ForeignKey(TABLE_PREFIX + "users.id"))
     product_id = db.Column(db.Integer)
     order_id = db.Column(db.String(40))
     article_id = db.Column(db.String(191))
@@ -286,9 +293,9 @@ def selling_price(product, now=None):
 
 
 class Listing(db.Model):
-    __tablename__ = "kiet_listings"
-    product_id = db.Column(db.Integer, db.ForeignKey("kiet_products.id"), primary_key=True)
-    owner_id = db.Column(db.Integer, db.ForeignKey("kiet_users.id"), nullable=False)
+    __tablename__ = TABLE_PREFIX + "listings"
+    product_id = db.Column(db.Integer, db.ForeignKey(TABLE_PREFIX + "products.id"), primary_key=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey(TABLE_PREFIX + "users.id"), nullable=False)
     grams = db.Column(db.Integer, nullable=False)
     length = db.Column(db.Integer, nullable=False)
     width = db.Column(db.Integer, nullable=False)
@@ -296,9 +303,9 @@ class Listing(db.Model):
 
 
 class Review(db.Model):
-    __tablename__ = "kiet_reviews"
-    order_id = db.Column(db.String(40), db.ForeignKey("kiet_orders.id"), primary_key=True)
-    product_id = db.Column(db.Integer, db.ForeignKey("kiet_products.id"), primary_key=True)
+    __tablename__ = TABLE_PREFIX + "reviews"
+    order_id = db.Column(db.String(40), db.ForeignKey(TABLE_PREFIX + "orders.id"), primary_key=True)
+    product_id = db.Column(db.Integer, db.ForeignKey(TABLE_PREFIX + "products.id"), primary_key=True)
     rating = db.Column(db.Integer, nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
@@ -311,7 +318,7 @@ def review_purchase():
     if type(rating) is not int or not 1 <= rating <= 5 or type(pid) is not int:
         return json_error("Chọn từ 1 đến 5 sao.")
     order = Order.query.filter_by(id=str(data.get("order_id")), user_id=g.current_user.id,
-        payment_status="paid", status="completed", payment_provider="payos").first()
+        payment_status="paid", status="completed", payment_provider="sandbox-local" if REPORT_DEMO else "payos").first()
     if not order or not OrderItem.query.filter_by(order_id=order.id, product_id=pid).first():
         return json_error("Chỉ được đánh giá sản phẩm đã mua và nhận.", 403)
     db.session.add(Review(order_id=order.id, product_id=pid, rating=rating))
@@ -374,7 +381,7 @@ def submit_listing():
 
 
 def ghn_ready():
-    return bool(os.getenv("GHN_TOKEN") and os.getenv("GHN_SHOP_ID"))
+    return not REPORT_DEMO and bool(os.getenv("GHN_TOKEN") and os.getenv("GHN_SHOP_ID"))
 
 
 def ghn_request(path, body=None):
@@ -541,7 +548,7 @@ def available_vouchers():
 
 
 def product_json(p: Product):
-    return {"id": p.id, "sku": p.sku, "name": p.name, "description": p.description,
+    return {"demo":REPORT_DEMO, "id": p.id, "sku": p.sku, "name": p.name, "description": p.description,
         "category": p.category, "price": selling_price(p), "unit": p.unit,
         "image_url": p.image_url, "image_source": p.image_source, "list_price": p.price,
         "sale_ends_at": p.sale_ends_at.isoformat()+"Z" if selling_price(p) < p.price else None,
@@ -552,7 +559,8 @@ def product_json(p: Product):
 
 
 def order_json(order: Order, include_items=True):
-    result = {"id": order.id, "ordered_at": order.ordered_at.isoformat() + "Z",
+    result = {"demo":REPORT_DEMO, "tracking":"GHN-"+order.id if REPORT_DEMO and order.payment_status=="paid" else None,
+              "id": order.id, "ordered_at": order.ordered_at.isoformat() + "Z",
         "recipient_name": order.recipient_name, "phone": order.phone, "address": order.address,
         "region": order.region, "latitude": float(order.latitude) if order.latitude is not None else None,
         "longitude": float(order.longitude) if order.longitude is not None else None,
@@ -599,7 +607,7 @@ def health():
     try:
         db.session.execute(text("SELECT 1"))
         return jsonify(status="ok", database=DB_ENGINE, module="kiet-commerce-backend",
-            data_policy="Only source-backed products and actual user transactions are stored.")
+            report_demo=REPORT_DEMO, data_policy="Simulated orders only" if REPORT_DEMO else "Only source-backed products and actual user transactions are stored.")
     except Exception:
         db.session.rollback()
         return json_error("Không thể kết nối cơ sở dữ liệu.", 503)
@@ -670,7 +678,7 @@ def list_products():
     rows = query.order_by(Product.name.asc()).all()
     owners = dict(db.session.execute(db.select(Listing.product_id, Listing.owner_id)).all())
     return jsonify(items=[dict(product_json(p), shop=owners.get(p.id)) for p in rows],
-                   count=len(rows), payment_mode=PAYMENT_MODE)
+                   count=len(rows), payment_mode=PAYMENT_MODE, report_demo=REPORT_DEMO)
 
 
 @app.get("/api/products/<int:product_id>")
@@ -874,11 +882,14 @@ def create_voucher():
 @login_required
 def create_order():
     data = request.get_json(silent=True) or {}
+    if REPORT_DEMO:
+        data = {**data, "recipient_name":"Khách trình diễn", "phone":"DEMO",
+                "address":"Điểm nhận mẫu", "channel":"demo", "latitude":None, "longitude":None}
     required = ("recipient_name", "phone", "address")
     if any(not str(data.get(k, "")).strip() for k in required): return json_error("Cần recipient_name, phone và address.")
     rows = CartItem.query.filter_by(user_id=g.current_user.id).order_by(CartItem.product_id).with_for_update().all()
     if not rows: return json_error("Giỏ hàng đang trống.", 409)
-    if os.getenv("RENDER_EXTERNAL_URL") and PAYMENT_MODE != "payos":
+    if not REPORT_DEMO and os.getenv("RENDER_EXTERNAL_URL") and PAYMENT_MODE != "payos":
         return json_error("Chưa mở bán. Hãy dùng phần tính thử, không giữ hàng thật.", 409)
     if PAYMENT_MODE == "payos" and (not all(isinstance(data.get(k), str) and data[k].strip() for k in required)
             or len(data["address"]) > 512 or len(data["recipient_name"]) > 160
@@ -899,7 +910,7 @@ def create_order():
         voucher, discount = calculate_voucher(data.get("voucher_code"), subtotal) if data.get("voucher_code") else (None, 0)
         if data.get("expected_total") != subtotal - discount + fee:
             raise ValueError("Tổng tiền đã thay đổi. Hãy tải lại giỏ hàng và xác nhận.")
-        order_id = "FT-" + secrets.token_hex(6).upper()
+        order_id = ("DEMO-" if REPORT_DEMO else "FT-") + secrets.token_hex(6).upper()
         order = Order(id=order_id, user_id=g.current_user.id, recipient_name=str(data["recipient_name"]).strip(),
             phone=str(data["phone"]).strip(), address=str(data["address"]).strip(), region=region,
             latitude=data.get("latitude"), longitude=data.get("longitude"), subtotal=subtotal,
@@ -1025,6 +1036,8 @@ def preview_checkout():
 
 @lru_cache(maxsize=1)
 def bank_client():
+    if REPORT_DEMO:
+        raise RuntimeError("Bank connections disabled for reports")
     from payos import PayOS
     return PayOS(client_id=os.environ["PAYOS_CLIENT_ID"], api_key=os.environ["PAYOS_API_KEY"],
                  checksum_key=os.environ["PAYOS_CHECKSUM_KEY"], timeout=6, max_retries=0)
@@ -1151,7 +1164,15 @@ def create_sandbox_payment():
     order.payment_reference = reference
     order.payment_provider = "sandbox-local"
     db.session.commit()
-    return jsonify(mode="sandbox", provider="sandbox-local", reference=reference,
+    demo_qr = None
+    if REPORT_DEMO:
+        import qrcode
+        from qrcode.image.svg import SvgPathImage
+        # Plain text only. No bank details, payment URL, or session reference.
+        label = f"MUA LANH DEMO | {order.id} | {order.total} VND | KHONG CHUYEN TIEN"
+        svg = qrcode.make(label, image_factory=SvgPathImage).to_string()
+        demo_qr = base64.b64encode(svg).decode("ascii")
+    return jsonify(mode="sandbox", provider="sandbox-local", reference=reference, demo_qr=demo_qr,
         amount=order.total, currency="VND", callback_path="/api/payments/sandbox/confirm",
         note="Đây là phiên mô phỏng nội bộ, không thu tiền thật và chưa kết nối cổng thanh toán bên ngoài.")
 
@@ -1313,9 +1334,73 @@ def create_admin_command():
     print("Đã tạo tài khoản admin.")
 
 
+@app.post("/api/demo/guest")
+def demo_guest():
+    if not REPORT_DEMO:
+        return json_error("Không có phiên demo.", 404)
+    if not current_user():
+        guest = User(email=secrets.token_hex(16)+"@demo.invalid", full_name="Khách trình diễn",
+                     password_hash="disabled", role="customer")
+        db.session.add(guest)
+        db.session.commit()
+        session.clear()
+        session["user_id"] = guest.id
+    return jsonify(demo=True)
+
+
+@app.post("/api/demo/orders/<order_id>/advance")
+@login_required
+def advance_demo(order_id):
+    if not REPORT_DEMO:
+        return json_error("Không có vận đơn demo.", 404)
+    order = Order.query.filter_by(id=order_id, user_id=g.current_user.id,
+                                  payment_provider="sandbox-local", payment_status="paid").with_for_update().first()
+    if not order:
+        return json_error("Không tìm thấy đơn demo đã thanh toán.", 404)
+    target = {"processing":"shipping", "shipping":"completed"}.get(order.status)
+    if not target or (request.get_json(silent=True) or {}).get("status") != target:
+        return json_error("Trạng thái vận chuyển đã thay đổi.", 409)
+    order.status = target
+    db.session.commit()
+    return jsonify(order=order_json(order))
+
+
+def seed_report():
+    # Synthetic inventory and prices. Image numbers refer to the credited Commons gallery.
+    records = [
+        (19,"Dâu tây tươi","Trái cây","hộp 500 g",89000),
+        (1,"Cà phê rang hạt","Trà & cà phê","túi 250 g",95000),
+        (2,"Mật ong hoa rừng","Mật ong","chai 500 ml",138000),
+        (26,"Mận hậu","Trái cây","kg",65000),
+        (10,"Nho tím","Trái cây","hộp 500 g",76000),
+        (31,"Trà ô long","Trà & cà phê","túi 100 g",85000),
+        (35,"Cà chua chín","Rau củ & nấm","kg",32000),
+        (36,"Khoai tây","Rau củ & nấm","kg",25000),
+        (21,"Xoài sấy dẻo","Đồ sấy & mứt","túi 200 g",55000),
+        (5,"Thịt trâu gác bếp","Thịt & cá","túi 250 g",185000),
+        (37,"Cam ngọt","Trái cây","kg",54000),
+        (35,"Cà chua hộp nhỏ","Rau củ & nấm","hộp 500 g",18000),
+        (29,"Nước cốt chanh leo","Sữa & nước uống","chai 500 ml",69000),
+        (38,"Gạo thơm","Gạo & gia vị","túi 2 kg",72000),
+        (3,"Chẩm chéo","Gạo & gia vị","lọ 100 g",35000),
+        (20,"Nấm hương","Rau củ & nấm","túi 200 g",46000)]
+    for n,(image,name,category,unit,price) in enumerate(records,1):
+        sku = f"DEMO-{n:03}"
+        if not Product.query.filter_by(sku=sku).first():
+            db.session.add(Product(sku=sku,name=name,category=category,unit=unit,price=price,
+                stock_quantity=100+n,producer_name="Gian hàng mẫu Mùa Lành",region="Sơn La",
+                image_url=f"/assets/commons/{image}.jpg",
+                description="Sản phẩm trình diễn. Giá và tồn kho mô phỏng, ảnh minh họa."))
+    if not Voucher.query.filter_by(code="DEMO10").first():
+        db.session.add(Voucher(code="DEMO10",discount_type="percent",discount_value=10,minimum_order=0))
+    db.session.commit()
+
+
 # --------------------------------- Startup ----------------------------------
 with app.app_context():
     db.create_all()
+    if REPORT_DEMO:
+        seed_report()
     # Create integration views only when absent; views are read-only for consumers.
     dialect = db.engine.dialect.name
     view_sql = [
@@ -1327,6 +1412,7 @@ with app.app_context():
     inspector = inspect(db.engine)
     existing_views = set(inspector.get_view_names())
     for statement in view_sql:
+        statement = statement.replace("kiet_", TABLE_PREFIX)
         view_name = statement.split(" ")[2]
         if view_name not in existing_views:
             try:

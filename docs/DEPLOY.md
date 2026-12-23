@@ -40,3 +40,14 @@ Mặc định `PAYMENT_MODE=sandbox`. Tạo kênh nhận tiền, xác minh chủ
 - Đặt `GHN_TOKEN` và `GHN_SHOP_ID` trong Render Environment để báo cước theo [API GHN](https://developer.ghn.vn/en/docs/order/calculate-fee). Mọi đơn cùng xuất phát từ kho của ShopId. Khách chọn tỉnh và phường/xã, đồng ý gửi địa chỉ khi bấm tính phí. Giá được kiểm tra lại trước khi đặt. Chỉ hỗ trợ một kiện dưới 20 kg, xếp chồng theo chiều cao. Đối chiếu kích thước thực tế trước khi giao. Nếu chưa có GHN, chỉ dùng giá đã duyệt trong `SHIPPING_RATES_JSON`.
 - Đặt vận đơn trên GHN thủ công. Nhân viên xác nhận bàn giao rồi xác nhận đã giao trong trang đơn hàng. Chỉ đơn payOS đã thanh toán và hoàn tất mới được đánh giá một lần cho mỗi sản phẩm. Chưa tự động phân bổ tiền cho nhà bán, hoàn tiền hay đồng bộ trạng thái vận đơn.
 - Render ở chế độ Sandbox chỉ cho phép tính thử. Trước khi bật nhận đơn cần xác minh thông tin kho, thông tin pháp lý của người bán, quyền sử dụng ảnh, phí, chính sách đổi trả, dữ liệu cá nhân và đối soát cổng thanh toán. Không ghi khóa vào Git.
+
+## Bản báo cáo công khai
+
+`web.py` luôn chọn REPORT_DEMO và Sandbox. Trên bản này, các hướng dẫn kích hoạt thu tiền thật phía trên không có hiệu lực. Không cần khóa ngân hàng hoặc GHN. Dữ liệu thương mại ghi vào bảng `kiet_demo_*`, cookie riêng, 16 sản phẩm mẫu và mã giảm 10% `DEMO10`. Không cộng doanh số demo vào dữ liệu bán thật. Các hồ sơ OCOP vẫn dùng nguồn gốc ban đầu.
+
+1. Mở `/san-pham` và thêm một mặt hàng demo. Hệ thống cấp phiên khách khi thêm hàng lần đầu.
+2. Áp dụng DEMO10 và chọn thanh toán. Chọn mức phí GHN mô phỏng rồi tạo đơn. Thông tin người nhận là dữ liệu mẫu cố định.
+3. QR chỉ chứa văn bản. Chọn mô phỏng thất bại, thử lại rồi mô phỏng thành công.
+4. Theo dõi đơn, mô phỏng bàn giao và nhận hàng, sau đó đánh giá. Không có tiền hay vận đơn thật.
+
+Kiểm tra độc lập bằng `python kiet/check_report_mysql.py` với MySQL cục bộ như hướng dẫn trên. Bài thử chặn kết nối payOS/GHN và xác nhận không có yêu cầu gửi đi.

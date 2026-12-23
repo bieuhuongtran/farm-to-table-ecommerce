@@ -27,6 +27,8 @@ async function request(path, { method = "GET", body, csrfToken, signal } = {}) {
 }
 
 export const api = {
+  guest: () => request("/api/demo/guest",{method:"POST"}),
+  advance: (id,status,csrfToken) => request(`/api/demo/orders/${encodeURIComponent(id)}/advance`,{method:"POST",body:{status},csrfToken}),
   seller: () => request("/api/seller"),
   submitItem: (body, csrfToken) => request("/api/seller", {method:"POST",body,csrfToken}),
   publish: (id, is_active, csrfToken) => request(`/api/products/${id}`,{method:"PATCH",body:{is_active},csrfToken}),
