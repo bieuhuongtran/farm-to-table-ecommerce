@@ -89,6 +89,8 @@ Sau login/register, gọi `GET /api/auth/me`, lưu `csrf_token`, gửi lại tro
 4. Gọi `/api/payments/sandbox/session` với `order_id`.
 5. Trong demo nội bộ, gọi `/api/payments/sandbox/confirm` với `reference` trả về và `outcome=success|failed`.
 
+Đơn chưa thanh toán khi hủy hoặc hết hạn sẽ vô hiệu hóa phiên, hoàn kho và trả lượt voucher. Đơn đã thanh toán không thể hủy bằng API trạng thái thông thường; phải xử lý hoàn tiền qua quy trình riêng trước khi điều chỉnh kho/trạng thái. `purchase` chỉ được ghi một lần khi xác nhận thanh toán thành công.
+
 Sandbox nội bộ chỉ minh họa trạng thái. Khi nhóm chốt nhà cung cấp thanh toán, cần thay adapter mô phỏng bằng endpoint và chữ ký callback chính thức; không được coi mô phỏng này là thanh toán thật.
 
 ## 6. Tích hợp Google Maps
@@ -113,9 +115,27 @@ Lưu ý tích hợp: `product_id` của module Kiệt hiện là ID số; `khoa_
 ## 8. Kiểm tra nhanh
 
 ```powershell
-python -m py_compile app.py
+python -m py_compile app.py check_checkout_mysql.py check_report_mysql.py
 python -c "from app import app; c=app.test_client(); print(c.get('/api/health').status_code, c.get('/api/products').json)"
 ```
+
+QR minh chứng có thể giải mã độc lập, không cần MySQL hay gọi cổng ngoài. Từ thư mục gốc dự án:
+
+```powershell
+python -m pip install Pillow==13.0.0 zxing-cpp==3.2.2
+python -X utf8 kiet/check_report_mysql.py --scan
+```
+
+Lệnh trên chỉ quét ảnh QR đã lưu trong `khoa/evidence/`. Nếu ZXing-C++ chưa được cài trong môi trường rà soát hạn chế, script có thể dùng OpenCV fallback khi thư viện đó có sẵn.
+
+Kiểm thử nghiệp vụ cần MySQL cục bộ riêng tại `127.0.0.1` và tài khoản có quyền tạo/xóa database test:
+
+```powershell
+python -X utf8 kiet/check_checkout_mysql.py
+python -X utf8 kiet/check_report_mysql.py
+```
+
+Không chạy hai lệnh MySQL test với host Filess/production. Các script tạo schema kiểm thử riêng rồi xóa sau khi chạy.
 
 Kiểm thử luồng đầy đủ nên chạy trên database SQLite riêng hoặc database test, không dùng database quản lý thật. MySQL chỉ được xem là đã xác minh sau khi kết nối và kiểm tra trên instance MySQL được cấp quyền.
 
