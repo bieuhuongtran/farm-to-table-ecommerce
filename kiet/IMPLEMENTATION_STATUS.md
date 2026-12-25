@@ -1,26 +1,50 @@
-> Báo cáo trước khi tích hợp. Xem [kết quả hiện tại](../docs/TEAM_HANDOFF.md).
-
 # Trạng thái bàn giao phần Kiệt
 
-| Hạng mục được phân công | Phần đã chuẩn bị | Điều kiện/giới hạn còn lại |
+Cập nhật rà soát mã nguồn từ gói ZIP được cung cấp ngày 25/12/2026. Trạng thái này không thay thế nghiệm thu trên Render, Filess, payOS hoặc GHN.
+
+## Kết quả rà soát và thay đổi
+
+| Hạng mục | Kết quả hiện tại | Bằng chứng / giới hạn |
 |---|---|---|
-| Backend | Flask JSON API | Cần cài requirements và cấu hình database để chạy |
-| Cơ sở dữ liệu | Model và schema MySQL, SQLite local, các view đọc cho Khoa | MySQL dùng chung chưa được cấp host/tài khoản để kiểm thử |
-| Xác thực và phân quyền | Register/login/logout, password hash, session, CSRF, role customer/staff/admin | Admin được tạo qua CLI; cần tạo tài khoản trên môi trường nhóm |
-| Sản phẩm | List/search/filter/detail/create/update/deactivate | Chưa nhập danh mục thật vì ZIP không cung cấp dữ liệu thương mại được xác nhận |
-| Tồn kho | Điều chỉnh tồn, kiểm tra tồn khi thêm giỏ/đặt hàng, lịch sử biến động | Số tồn ban đầu do người có quyền nhập từ nguồn được nhóm xác nhận |
-| Giỏ hàng | Thêm/sửa/xóa, tạm tính | Cần frontend Hương gọi API |
-| Đơn hàng | Tạo đơn, lưu chi tiết, trạng thái, quyền xem đơn | Chưa có dữ liệu giao dịch lịch sử; đơn chỉ phát sinh từ thao tác thật trong demo |
-| Voucher | Tạo và kiểm tra voucher fixed/percent, điều kiện đơn tối thiểu, giới hạn lượt và thời gian | Nhóm cần cung cấp chính sách/mã voucher demo đã thống nhất |
-| Google Maps API | Config endpoint và geocoding endpoint | Chưa có API key; không thể xác minh dịch vụ Google thật |
-| Thanh toán Sandbox | Luồng mô phỏng phiên và kết quả Sandbox nội bộ | Chưa có nhà cung cấp/tài khoản Sandbox; không thu tiền thật và không gọi cổng ngoài |
-| Bảo mật | Password hash, role checks, CSRF, session cookie flags, parameterized ORM, security headers, không commit secrets | Cần HTTPS, secret mạnh, giới hạn API key, rà soát cấu hình khi triển khai |
-| Phối hợp Khoa | View read-only cho products/orders/items/events, hợp đồng event | Cần thống nhất mapping product_id và batch_id thật trước khi JOIN/đối soát |
-| Phối hợp Hương | Endpoint/payload/session/CSRF được mô tả | Chưa có frontend Hương trong ZIP để tích hợp xuyên suốt |
+| Backend và API | Đã rà soát route xác thực, sản phẩm, tồn kho, giỏ hàng, đơn, voucher, thanh toán, shipping và view dashboard. | `kiet/app.py`; đã chạy `py_compile`. Chưa chạy Flask test client vì môi trường kiểm tra không có Flask và không truy cập được package index. |
+| Hủy đơn chưa thanh toán | Đã sửa: khóa đơn, vô hiệu hóa `payment_reference`, hoàn tồn và trả lại lượt voucher. Xác nhận lại phiên cũ bị từ chối. | Bổ sung regression test vào `kiet/check_checkout_mysql.py`; cần chạy trên MySQL test được cấp quyền. |
+| Hủy đơn đã thanh toán | Đã sửa: từ chối hủy để tránh hoàn kho nhưng vẫn giữ trạng thái đã thu tiền. Cần quy trình hoàn tiền riêng trước khi thay đổi trạng thái. | Bổ sung regression test vào `kiet/check_checkout_mysql.py`; chưa chạy được do thiếu MySQL/Flask dependencies. |
+| Đơn payOS hết hạn | Đã sửa hai nhánh hết hạn: hoàn tồn, trả lượt voucher, xóa tham chiếu phiên và kết thúc đơn. | Cần chạy `check_checkout_mysql.py` với MySQL local để xác minh transaction và khóa dòng. |
+| Phí giao hàng | Backend tính lại phí theo vùng/cước GHN, lưu `shipping_fee` và kiểm tra `expected_total = subtotal - discount + shipping_fee`. | Đã rà soát logic; chưa gọi GHN thật. Chỉ dùng biểu phí đã được duyệt hoặc quote GHN. |
+| Voucher | API danh sách/validate/tạo đã có; hủy và hết hạn hiện trả lượt sử dụng. | Chưa có chính sách voucher kinh doanh đã xác nhận để nghiệm thu production. |
+| UTM và dashboard views | `utm_medium` đã có trong model, schema/migration, đơn, event và view. | Đã rà soát model/schema/view. Cần kết nối MySQL dùng chung để đối soát dữ liệu thật. |
+| QR ảnh tĩnh | Đã bổ sung `--scan` cho `check_report_mysql.py`. Đã giải mã thành công QR danh mục và QR website bằng OpenCV fallback trong môi trường này. | Kết quả lần chạy: catalog QR → `https://ngdangkhoa0605-web.github.io/farm-trace/`; website QR → `https://mua-lanh-khoa.onrender.com/`. Muốn chạy ZXing-C++ đúng yêu cầu, cài `zxing-cpp==3.2.2`; script tự ưu tiên ZXing khi có. |
+| Docker | Dockerfile dùng Node 24 build frontend và Python 3.12/Gunicorn non-root; `render.yaml` khai báo Docker và health check. | Máy kiểm tra không có Docker CLI/Podman nên chưa build image. Không được đánh dấu Docker build là đạt. |
+| Bảo mật | Không tìm thấy token GHN/payOS thực trong các file cấu hình được cung cấp; `.env` được ignore. | Không thể xác nhận token GHN từng lộ đã bị thu hồi. Chủ dịch vụ phải rotate token, cập nhật Render và thử token cũ bị từ chối. |
+| MySQL chung | Schema và migration có sẵn; các view đọc cho Khoa đã có. | Chưa có quyền truy cập MySQL/Filess trong gói ZIP. Không chạy test có thao tác CREATE/DROP trên database production. |
+| payOS/GHN thật | Chưa nghiệm thu. | Chưa có thông tin tài khoản/ủy quyền để tạo liên kết test 2.000đ hoặc gọi GHN. Không tạo giao dịch hoặc vận đơn thật. |
 
-## Kiểm tra thực hiện trong môi trường bàn giao
+## Lệnh kiểm thử
 
-- `python -m py_compile kiet/app.py`: đạt.
-- `python -m py_compile` cho các file Python hiện có trong ZIP: đạt.
-- Cài requirements và chạy Flask test client: chưa thực hiện được trong môi trường tạo gói vì không có kết nối package index; cần chạy sau khi cài dependencies trên máy người dùng.
-- MySQL thật, Google Maps thật, cổng thanh toán Sandbox bên ngoài và tích hợp frontend: chưa xác minh do thiếu tài khoản/API key/đầu vào tích hợp.
+Từ thư mục gốc dự án:
+
+```powershell
+python -m pip install Pillow==13.0.0 zxing-cpp==3.2.2
+python -X utf8 kiet/check_report_mysql.py --scan
+```
+
+Lệnh `--scan` chỉ giải mã hai ảnh QR minh chứng, không kết nối MySQL, payOS hoặc GHN.
+
+Để chạy kiểm thử checkout đầy đủ, dùng môi trường Python đã cài `kiet/requirements.txt`, cấu hình `DB_USER`, `DB_PASSWORD` và `DB_PORT` cho MySQL tại `127.0.0.1`. Tài khoản phải được phép tạo và xóa database test. Script tạo schema tên ngẫu nhiên và xóa schema đó sau khi hoàn tất; tuyệt đối không trỏ `DB_HOST` sang Filess/production.
+
+```powershell
+python -X utf8 kiet/check_checkout_mysql.py
+python -X utf8 kiet/check_report_mysql.py
+```
+
+## Các điều kiện còn thiếu để nghiệm thu toàn hệ thống
+
+1. Thu hồi token GHN từng bị lộ, thay token mới trên Render và xác minh token cũ không còn hiệu lực.
+2. Cấp quyền MySQL local/test để chạy hai script integration; sau đó mới xác nhận các test transaction, tồn kho, voucher và payment state.
+3. Chạy Docker build trên máy có Docker/CI và lưu build log.
+4. Chạy browser smoke test trên máy có Chrome được phép truy cập localhost; môi trường rà soát hiện tại chặn localhost theo chính sách quản trị.
+5. Chủ tài khoản payOS phê duyệt giao dịch kiểm thử riêng 2.000đ; chỉ quét và kiểm tra người nhận/số tiền/nội dung, dừng trước xác nhận, hủy liên kết và đối chiếu trạng thái.
+6. Chủ tài khoản xác nhận giá, tồn kho, SKU, ảnh, biểu phí, chính sách voucher và dữ liệu lô thật trước khi mở bán.
+7. Kết nối MySQL dùng chung, đối chiếu ID số/SKU/ID chuỗi với Khoa, cấp view read-only và kiểm tra dashboard với nguồn thật.
+
+Không ghi nhận thanh toán thật, doanh thu thật hoặc nghiệm thu mở bán trong lần rà soát này.

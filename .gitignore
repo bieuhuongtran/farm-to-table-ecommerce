@@ -5,3 +5,18 @@ __pycache__/
 *.key
 *.pem
 *.crt
+
+# Local Python environments
+.venv/
+venv/
+
+# Node dependencies
+node_modules/
+
+# Generated build output
+dist/
+build/
+
+# Python cache
+__pycache__/
+*.py[cod]
