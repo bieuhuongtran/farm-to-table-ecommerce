@@ -308,6 +308,37 @@ def exercise():
         assert payment["amount"] == order["total"]
         check_qr(payment["qr"], link.qr_code)
         client, headers = operator, operator_headers
+        probe = "/api/management/payos/test-order"
+        confirm_amount = {"confirm_vnd":2000}
+        client, headers = customer, customer_headers
+        call(probe, confirm_amount, 403)
+        client, headers = operator, operator_headers
+        call(probe, {"confirm_vnd":1}, 400)
+        baseline = call(dashboard)["summary"]["received"]
+        check = call(probe, confirm_amount, 201)
+        assert check["amount"] == 2000 and call(probe, confirm_amount) == check
+        code = check["order_id"]
+        args = {"order_id":code}
+        link.amount = info.amount = info.amount_paid = 2000
+        link.order_code = info.order_code = int(code[3:], 16)
+        link.payment_link_id = info.id = "probe"
+        payment = call("/api/payments/payos/session", args)
+        assert payment["amount"] == 2000
+        check_qr(payment["qr"], link.qr_code)
+        assert call(dashboard)["summary"]["received"] == baseline
+        info.status, info.amount_remaining = "PAID", 0
+        info.transactions = [SimpleNamespace(reference="PROBE", amount=2000)]
+        bank.return_value.webhooks.verify.return_value = SimpleNamespace(order_code=info.order_code,
+            payment_link_id=info.id, amount=2000, currency="VND", code="00", reference="PROBE")
+        for _ in range(2):
+            assert call("/api/payments/payos/webhook", {})["status"] == "paid"
+        report = call(dashboard+"?code="+code)
+        row = report["orders"][0]
+        assert row["payment_test"] and row["webhook_verified"] and row["status"]=="completed"
+        assert not row["can_ship"] and not row["items"] and row["fee"]==0
+        assert report["summary"]["received"] == baseline+2000
+        call("/api/orders/"+code+"/status", {"status":"shipping"}, 409, "PATCH")
+        quote.assert_not_called()
         call(sample, {"enabled":False})
         assert not call("/api/products/"+str(product["id"]), expected=404).get("product")
     call("/api/auth/logout", {})
