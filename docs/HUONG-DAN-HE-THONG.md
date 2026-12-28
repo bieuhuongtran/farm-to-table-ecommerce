@@ -1,5 +1,15 @@
 # Mùa Lành — Truy cập hệ thống và danh sách việc cần làm
 
+## Mở thanh toán cho danh mục OCOP
+
+Quản lý đã duyệt chuyển 87 SKU Sơn La sang payOS. Việc triển khai mã nguồn không tự bật thu tiền. Chỉ kích hoạt sau khi đối chiếu tên, SKU, đơn vị, giá và tồn kho trên MySQL. Đối chiếu số lượng hiển thị trong trang Quản lý và trường `payos` trên từng sản phẩm. Giá và tồn kho ban đầu do nhóm tạo, không phải thông tin xác nhận của nguồn OCOP.
+
+- Khách nhập họ tên, số điện thoại, địa chỉ, phường/xã và tỉnh/thành phố. Chọn nội tỉnh 15.500đ, liên tỉnh 29.000đ hoặc giao nhanh 42.000đ theo biểu phí cũ. Không tạo vận đơn GHN. Sản phẩm người bán khai báo riêng vẫn dùng báo giá GHN.
+- Mỗi đơn tạo một VietQR theo tổng tiền hàng và phí giao. Không dùng mã ưu đãi thử. Chỉ ghi nhận đã trả sau khi đối soát. Không chuyển lần hai khi chưa thấy trạng thái mới.
+- Ở Quản lý → Người nhận, kiểm tra thông tin giao hàng. Thay đổi giá hoặc tồn kho thủ công sẽ tạm dừng bán SKU đó đến khi duyệt lại. Đơn thử cũ không được chuyển thành đơn thu tiền thật.
+
+## Mốc kiểm tra trước khi mở bán
+
 **Kiểm tra ngày 23/12/2026** trên [website Mùa Lành](https://mua-lanh-khoa.onrender.com/) và mã nguồn `85959b4`. **Chưa nghiệm thu thanh toán thật.** Toàn bộ 87 sản phẩm hiện có chỉ cho đặt thử.
 
 ## Đăng nhập theo vai trò

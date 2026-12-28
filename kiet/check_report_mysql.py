@@ -265,6 +265,51 @@ def exercise():
         bank.return_value.payment_requests.get.assert_called_with(info.order_code)
         assert call(path)["product"]["stock_quantity"]==3
         client,headers=operator,operator_headers
+        bulk = "/api/management/catalog/approval"
+        rows = sorted([dict(id=p["id"], sku=p["sku"], name=p["name"], price=p["price"],
+                            stock=p["stock"], unit=p["unit"])
+                       for p in call(dashboard)["products"] if p["sample"]], key=lambda r:r["sku"])
+        assert len(rows) == 87
+        approval_data = dict(enabled=True, products=rows)
+        client, headers = customer, customer_headers
+        call(bulk, approval_data, 403)
+        client, headers = operator, operator_headers
+        call(bulk, dict(enabled=True, products=rows[:-1]), 409)
+        call(bulk, dict(enabled=True, products=[dict(rows[0],price=1), *rows[1:]]), 409)
+        assert call(bulk, approval_data)["approved"] == 87
+        call(bulk, approval_data, 409)
+        assert not call(stock_path)["sample"]
+        catalog = [p for p in call("/api/products")["items"] if p["catalog"]]
+        assert len(catalog) == 87 and all(p["payos"] and not p["demo"] for p in catalog)
+        client, headers = customer, customer_headers
+        quote.reset_mock()
+        call("/api/cart/items", {"product_id": product["id"], "quantity": 1}, 201)
+        call("/api/cart/items", {"product_id": pid}, 409)
+        regional = dict(accept_payos=True, recipient_name="Test Buyer", phone="+84 900 000 000",
+                        address="Test road", commune="Test ward", city="Test city",
+                        region=rates[0]["region"], expected_total=product["price"]+15500)
+        for rate in rates:
+            assert call("/api/shipping/quote",dict(regional,region=rate["region"]))["fee"] == rate["fee"]
+        call("/api/orders", dict(regional, phone="123"), 400)
+        call("/api/orders", dict(regional, city=" "), 400)
+        call("/api/orders", dict(regional, expected_total=1), 409)
+        call("/api/orders", dict(regional, accept_payos=False), 409)
+        order = call("/api/orders",regional,201)["order"]
+        assert order["payment_provider"]=="payos" and order["total"]==regional["expected_total"]
+        assert order["phone"]=="0900000000" and order["address"]=="Test road, Test ward, Test city"
+        quote.assert_not_called()
+        req = dict(order_id=order["id"])
+        call("/api/payments/sandbox/session", req, 409)
+        bank.return_value.payment_requests.create.side_effect = None
+        link.order_code = int(order["id"][3:],16)
+        link.amount = order["total"]
+        link.payment_link_id = "catalog-test"
+        payment = call("/api/payments/payos/session", req)
+        assert payment["amount"] == order["total"]
+        check_qr(payment["qr"], link.qr_code)
+        client, headers = operator, operator_headers
+        call(sample, {"enabled":False})
+        assert not call("/api/products/"+str(product["id"]), expected=404).get("product")
     call("/api/auth/logout", {})
     call(dashboard, expected=401)
     with commerce.app.app_context():

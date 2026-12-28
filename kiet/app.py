@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import urllib.parse
 import urllib.request
@@ -124,6 +125,7 @@ class User(db.Model):
 
 
 class Product(db.Model):
+    approval = db.relationship("SaleApproval", uselist=False, lazy="selectin", viewonly=True)
     __tablename__ = TABLE_PREFIX + "products"
     id = db.Column(db.Integer, primary_key=True)
     sku = db.Column(db.String(80), unique=True, nullable=False, index=True)
@@ -401,23 +403,73 @@ def ghn_ready():
     return bool(os.getenv("GHN_TOKEN") and os.getenv("GHN_SHOP_ID"))
 
 
+@lru_cache(maxsize=1)
+def catalog_skus():
+    import csv
+    with (ROOT.parent / "khoa/data/ocop_sonla_public.csv").open(encoding="utf-8-sig") as source:
+        return frozenset(row["id"] for row in csv.DictReader(source))
+
+
+def catalog_item(p):
+    return REPORT_DEMO and p.sku in catalog_skus()
+
+
 def sample_product(p):
-    return REPORT_DEMO and p.sku.upper().startswith("OCOP-SL-")
+    return catalog_item(p) and p.approval is None
+
+
+def shipping_group(p):
+    if catalog_item(p):
+        return "trial" if sample_product(p) else "regional"
+    return "carrier"
 
 
 def approved(p, lock=False):
     if not REPORT_DEMO:
         return PAYMENT_MODE == "payos"
-    if sample_product(p) or not p.is_active:
+    if not p.is_active:
         return False
     query = SaleApproval.query.filter_by(product_id=p.id)
-    approval = (query.populate_existing().with_for_update() if lock else query).first()
+    approval = query.populate_existing().with_for_update().first() if lock else p.approval
     return bool(approval and approval.price == selling_price(p) and p.stock_quantity <= approval.stock)
 
 
 def revoke(p):
     if REPORT_DEMO:
-        SaleApproval.query.filter_by(product_id=p.id).delete(synchronize_session=False)
+        if catalog_item(p) and p.approval:
+            # A previously live SKU must never fall back to simulated checkout.
+            p.is_active = False
+        else:
+            SaleApproval.query.filter_by(product_id=p.id).delete(synchronize_session=False)
+
+
+def approve_price(p):
+    db.session.merge(SaleApproval(product_id=p.id, approved_by=g.current_user.id,
+                     price=selling_price(p), stock=p.stock_quantity, approved_at=utcnow()))
+    if catalog_item(p) and p.description == "Giá, đơn vị bán và tồn kho là dữ liệu mẫu phục vụ báo cáo.":
+        p.description = None
+    p.is_active = True
+
+
+@app.post("/api/management/catalog/approval")
+@roles_required("admin", "staff")
+def approve_catalog():
+    data = request.get_json(silent=True) or {}
+    if not REPORT_DEMO or not bank_enabled():
+        return json_error("Chưa cấu hình payOS.", 503)
+    if not isinstance(data, dict) or data.get("enabled") is not True or not isinstance(data.get("products"), list):
+        return json_error("Cần xác nhận danh mục và giá bán.", 400)
+    products = Product.query.filter(Product.sku.in_(catalog_skus())).order_by(Product.id).with_for_update().all()
+    snapshot = [dict(id=p.id, sku=p.sku, name=p.name, unit=p.unit, price=selling_price(p), stock=p.stock_quantity)
+                for p in sorted(products, key=lambda p: p.sku)]
+    if (not products or len(products) != len(catalog_skus()) or data["products"] != snapshot
+            or any(p.approval or not p.is_active or not p.unit or not p.source_url
+                   or p.stock_quantity <= 0 or selling_price(p) <= 0 for p in products)):
+        return json_error("Danh mục đã thay đổi hoặc đã duyệt. Kiểm tra lại từng SKU.", 409)
+    for p in products:
+        approve_price(p)
+    db.session.commit()
+    return jsonify(approved=len(products))
 
 
 @app.post("/api/management/products/<int:pid>/approval")
@@ -431,17 +483,15 @@ def confirm_sale(pid):
         revoke(p)
         p.is_active = False
     else:
-        if sample_product(p) or not db.session.get(Listing, pid):
-            return json_error("Chỉ duyệt sản phẩm mới có nguồn và quy cách đóng gói. Hàng mẫu không thu tiền.", 409)
-        if not bank_enabled() or not ghn_ready():
+        if not catalog_item(p) and not db.session.get(Listing, pid):
+            return json_error("Cần khai báo nguồn và quy cách sản phẩm.", 409)
+        if not bank_enabled() or (not catalog_item(p) and not ghn_ready()):
             return json_error("Chưa cấu hình đủ payOS và GHN.", 503)
         if (data.get("enabled") is not True or data.get("sku") != p.sku or
                 data.get("price") != selling_price(p) or data.get("stock") != p.stock_quantity
                 or selling_price(p) <= 0 or p.stock_quantity <= 0):
             return json_error("Kiểm tra và xác nhận lại mã hàng, giá và tồn kho.", 409)
-        db.session.merge(SaleApproval(product_id=pid, approved_by=g.current_user.id,
-                         price=selling_price(p), stock=p.stock_quantity, approved_at=utcnow()))
-        p.is_active = True
+        approve_price(p)
     db.session.commit()
     return jsonify(product=product_json(p))
 
@@ -454,6 +504,8 @@ def real_cart(rows):
     if not REPORT_DEMO:
         return PAYMENT_MODE == "payos"
     products = [db.session.get(Product, row.product_id) for row in rows]
+    if len({shipping_group(p) for p in products}) > 1:
+        raise ValueError("Vui lòng tách đơn theo phương thức giao hàng.")
     if not products or all(sample_product(p) for p in products):
         return False
     if not all(approved(p) for p in products):
@@ -496,7 +548,7 @@ def shipping_locations():
 
 
 def delivery(data, rows):
-    if REPORT_DEMO and not real_cart(rows):
+    if REPORT_DEMO and (not real_cart(rows) or all(catalog_item(db.session.get(Product, r.product_id)) for r in rows)):
         return data.get("region"), shipping_fee(data.get("region"))
     if not ghn_ready() and REPORT_DEMO:
         raise ValueError("GHN chưa sẵn sàng.")
@@ -632,7 +684,7 @@ def available_vouchers():
 
 
 def product_json(p: Product):
-    return {"demo":sample_product(p), "payos":approved(p), "id": p.id, "sku": p.sku, "name": p.name, "description": p.description,
+    return {"catalog":catalog_item(p), "demo":sample_product(p), "payos":approved(p), "id": p.id, "sku": p.sku, "name": p.name, "description": p.description,
         "category": p.category, "price": selling_price(p), "unit": p.unit,
         "image_url": p.image_url, "image_source": p.image_source, "list_price": p.price,
         "sale_ends_at": p.sale_ends_at.isoformat()+"Z" if selling_price(p) < p.price else None,
@@ -691,7 +743,7 @@ def health():
     try:
         db.session.execute(text("SELECT 1"))
         return jsonify(status="ok", database=DB_ENGINE, module="kiet-commerce-backend",
-            report_demo=REPORT_DEMO, data_policy="OCOP samples and independently approved listings" if REPORT_DEMO else "Only source-backed products and actual user transactions are stored.")
+            report_demo=REPORT_DEMO, data_policy="Only staff-approved products use payOS" if REPORT_DEMO else "Only source-backed products and actual user transactions are stored.")
     except Exception:
         db.session.rollback()
         return json_error("Không thể kết nối cơ sở dữ liệu.", 503)
@@ -896,11 +948,11 @@ def add_cart_item():
     p = db.session.get(Product, product_id)
     if not p or not p.is_active: return json_error("Sản phẩm không tồn tại.", 404)
     if REPORT_DEMO:
-        if not sample_product(p) and (not approved(p) or not bank_enabled() or not ghn_ready()):
+        if not sample_product(p) and (not approved(p) or not bank_enabled() or (not catalog_item(p) and not ghn_ready())):
             return json_error("Chưa xác nhận giá và tồn kho.", 409)
         existing = CartItem.query.filter_by(user_id=g.current_user.id).all()
-        if any(sample_product(db.session.get(Product,r.product_id)) != sample_product(p) for r in existing):
-            return json_error("Vui lòng đặt riêng hàng mẫu và hàng thanh toán thật.", 409)
+        if any(shipping_group(db.session.get(Product,r.product_id)) != shipping_group(p) for r in existing):
+            return json_error("Vui lòng tách đơn theo phương thức giao hàng.", 409)
     item = CartItem.query.filter_by(user_id=g.current_user.id, product_id=product_id).first()
     new_quantity = quantity + (item.quantity if item else 0)
     if new_quantity > p.stock_quantity: return json_error("Số lượng vượt quá tồn kho hiện có.", 409)
@@ -1000,6 +1052,24 @@ def create_order():
             return json_error("Không thể thu tiền hàng mẫu.", 409)
         data = {**data, "recipient_name":"Khách mua hàng", "phone":"DEMO",
                 "address":"Điểm nhận mẫu", "channel":"demo", "latitude":None, "longitude":None}
+    if live:
+        data = dict(data)
+        for field in ("recipient_name", "phone", "address"):
+            if not isinstance(data.get(field), str):
+                return json_error("Thiếu thông tin người nhận.")
+            data[field] = " ".join(data[field].split())
+        if REPORT_DEMO and all(catalog_item(db.session.get(Product, r.product_id)) for r in rows):
+            data["phone"] = re.sub(r"[ .()-]", "", data["phone"])
+            if data["phone"].startswith("+84"):
+                data["phone"] = "0" + data["phone"][3:]
+            if not re.fullmatch(r"0[0-9]{9,10}", data["phone"]):
+                return json_error("Nhập số điện thoại Việt Nam gồm 10–11 chữ số.")
+            for key, limit in (("commune", 85), ("city", 100)):
+                if not isinstance(data.get(key), str) or not 2 <= len(data[key].strip()) <= limit:
+                    return json_error("Nhập đầy đủ phường/xã và tỉnh/thành phố.")
+            if len(data["recipient_name"]) < 2 or not 3 <= len(data["address"]) <= 300:
+                return json_error("Nhập đầy đủ họ tên và địa chỉ nhận hàng.")
+            data["address"] = ", ".join(" ".join(data[k].split()) for k in ("address", "commune", "city"))
     required = ("recipient_name", "phone", "address")
     if any(not str(data.get(k, "")).strip() for k in required): return json_error("Thiếu thông tin người nhận.")
     if not REPORT_DEMO and os.getenv("RENDER_EXTERNAL_URL") and PAYMENT_MODE != "payos":
@@ -1016,6 +1086,8 @@ def create_order():
         for row in rows:
             p = db.session.execute(db.select(Product).where(Product.id == row.product_id).with_for_update().execution_options(populate_existing=True)).scalar_one_or_none()
             if not p or not p.is_active: raise ValueError("Một sản phẩm trong giỏ không còn kinh doanh.")
+            if REPORT_DEMO and not live and SaleApproval.query.filter_by(product_id=p.id).with_for_update().first():
+                raise ValueError("Sản phẩm đã chuyển sang thanh toán thật. Hãy tải lại giỏ.")
             if REPORT_DEMO and live and (not approved(p, lock=True) or selling_price(p, now) != selling_price(p)):
                 raise ValueError("Giá hoặc tồn kho cần được xác nhận lại.")
             if p.stock_quantity < row.quantity: raise ValueError(f"Sản phẩm {p.name} không đủ tồn kho.")
@@ -1110,7 +1182,7 @@ def management_dashboard():
                    and o.status in ("processing","shipping")) for o in rows]
     listed = set(db.session.scalars(db.select(Listing.product_id)))
     products = [dict(id=p.id, sku=p.sku, name=p.name, price=selling_price(p), stock=p.stock_quantity,
-                     eligible=REPORT_DEMO and not sample_product(p) and p.id in listed,
+                     eligible=REPORT_DEMO and (catalog_item(p) or p.id in listed),
                      sample=sample_product(p), payos=approved(p),
                      unit=p.unit, active=p.is_active) for p in Product.query.order_by(Product.name).all()]
     response = jsonify(summary=summary, orders=orders, count=count, page=page, products=products, sample=REPORT_DEMO, bank_ready=bank_enabled() and ghn_ready())
@@ -1605,7 +1677,7 @@ def stock_by_sku(sku):
     if not item:
         return json_error("Không tìm thấy mặt hàng.", 404)
     response = jsonify(sku=item.sku, quantity=item.stock_quantity, price=selling_price(item),
-                       unit=item.unit, sample=True)
+                       unit=item.unit, sample=sample_product(item))
     response.headers["Access-Control-Allow-Origin"] = "https://ngdangkhoa0605-web.github.io"
     response.headers["Cache-Control"] = "no-store"
     return response
