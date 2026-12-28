@@ -4,7 +4,7 @@ import { groups, displayRecord, readSaved } from "./market.mjs";
 const saved = readSaved();
 import { api } from "./api.mjs";
 import { articleBySlug, articles } from "./content.mjs";
-import { deviceType, escapeHtml, eventPayload, filterProducts, formatVnd, normalizePath, readAttribution, traceStatusLabel } from "./core.mjs";
+import { productCheckoutLabel, deviceType, escapeHtml, eventPayload, filterProducts, formatVnd, normalizePath, readAttribution, traceStatusLabel } from "./core.mjs";
 
 const app = document.querySelector("#app");
 const state = {
@@ -218,6 +218,7 @@ function inventoryPanel(p) {
   if (!p) return "<p>Chưa cập nhật tồn kho.</p>";
   const inCart = state.cart?.items?.find(i=>i.product.id===p.id)?.quantity || 0;
   const available = Math.max(0,p.stock_quantity-inCart);
+  const quickLabel = productCheckoutLabel(p, state.cart?.items);
   const requested = parseInt(new URLSearchParams(location.search).get("qty"),10) || 1;
   const qty = Math.min(available,Math.max(1,requested));
   return `<section class="stock-panel" data-price="${p.price}">
@@ -229,7 +230,10 @@ function inventoryPanel(p) {
     <input type="number" min="1" max="${available}" value="${qty}" step="1" aria-label="Số lượng mua">
     <button type="button" data-action="step" data-step="1" aria-label="Tăng số lượng" ${qty>=available?"disabled":""}>+</button>
     <output>${formatVnd(p.price*qty)}</output></div>
-    <button class="button button-primary" data-action="add-to-cart" data-product="${p.id}">${icon("bag")} Thêm vào giỏ</button>` :
+    <div class="payment-actions">
+      ${quickLabel ? `<button type="button" class="button button-primary" data-action="buy-qr" data-product="${p.id}">${quickLabel}</button>` : ""}
+      <button type="button" class="button ${quickLabel ? "button-secondary" : "button-primary"}" data-action="add-to-cart" data-product="${p.id}">${icon("bag")} Thêm vào giỏ</button>
+    </div>` :
     (inCart ? link("/gio-hang","Xem giỏ hàng",'class="text-link"') : "<p>Hết hàng</p>")}
   </section>`;
 }
@@ -377,7 +381,7 @@ function checkoutResult() {
       <span class="eyebrow">XÁC NHẬN ĐƠN HÀNG</span>
       <h1>${paid ? "Đặt thử thành công" : confirmation ? "Xác nhận chưa thành công" : "Kiểm tra đơn hàng"}</h1>
       <p>Đơn ${e(order.id)}</p><strong>${formatVnd(order.total)}</strong>
-      ${session?.demo_qr && !confirmation ? `<figure><img width="200" style="max-width:100%;background:white" src="data:image/svg+xml;base64,${e(session.demo_qr)}" alt="QR thông tin đơn"><figcaption>QR chỉ hiển thị thông tin đơn mẫu.</figcaption></figure>` : ""}
+      ${session?.demo_qr && !confirmation ? `<figure><img width="200" style="max-width:100%;background:white" src="data:image/svg+xml;base64,${e(session.demo_qr)}" alt="QR thông tin đơn"><figcaption>QR đặt thử chỉ chứa mã đơn và tổng tiền. Không dùng ứng dụng ngân hàng.</figcaption></figure>` : ""}
       <p>Không chuyển tiền. Không gửi đơn sang ngân hàng hoặc GHN.</p>
       ${error ? `<p>${e(error.message)}</p>` : ""}
       ${confirmation || error ? `${paid ? "" : `<button class="button button-primary" data-action="resume-payment" data-order="${e(order.id)}">Xác nhận lại</button>`}
@@ -391,7 +395,7 @@ function checkoutResult() {
     return `${banner({eyebrow: "VIETQR · PAYOS", title: paid ? "Đã nhận tiền" : "Chuyển khoản ngân hàng", intro: "Đơn " + order.id, crumbs: ["Thanh toán"]})}
       <div class="container payment-result"><h2>${formatVnd(order.total)}</h2>
       ${paid ? "<p>Giao dịch đã được đối soát.</p>" : session ? `
-        <p>Mã có hạn 10 phút. Chỉ chuyển một lần. Kiểm tra người nhận, giữ nguyên số tiền và nội dung.</p>
+        <p>Mã có hạn 10 phút từ lúc đặt đơn. Quét bằng ứng dụng ngân hàng hoặc mở payOS trên điện thoại. Chỉ chuyển một lần. Kiểm tra người nhận, giữ nguyên số tiền và nội dung.</p>
         <img width="280" style="max-width:100%;background:white" alt="VietQR thanh toán đơn hàng" src="data:image/svg+xml;base64,${e(session.qr)}">
         <div class="payment-actions"><a class="button button-secondary" href="${e(session.checkout_url)}" rel="noreferrer">Mở payOS</a>
         <button class="button button-primary" data-action="check-bank">Kiểm tra giao dịch</button></div>` : ""}
@@ -550,7 +554,7 @@ function ordersPage() {
   if (state.ordersError) return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Không thể tải trạng thái.", crumbs: ["Đơn hàng"] })}<div class="container">${errorState(state.ordersError, "retry-orders")}</div>`;
   if (!state.orders.length) return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Đơn hàng của bạn sẽ xuất hiện tại đây.", crumbs: ["Đơn hàng"] })}<div class="container">${emptyState("Chưa có đơn hàng", "Hệ thống chưa trả về đơn nào cho tài khoản này.", link("/san-pham", "Khám phá sản phẩm", 'class="button button-primary"'))}</div>`;
   const statusLabels = { pending_payment: state.demo ? "Chờ xác nhận" : "Chờ thanh toán", payment_failed: state.demo ? "Cần xác nhận lại" : "Thanh toán thất bại", processing: "Đang xử lý", shipping: "Đang giao", completed: "Hoàn tất", cancelled: "Đã hủy" };
-  return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Theo dõi đơn hàng và tiến độ giao hàng.", crumbs: ["Đơn hàng"] })}<section class="container order-list">${state.orders.map((order) => `<article class="order-card"><div class="order-card-head"><div><span class="eyebrow">MÃ ĐƠN</span><h2>${e(order.id)}</h2></div><span class="status-pill status-${e(order.status)}">${e(statusLabels[order.status] || order.status)}</span></div><div class="order-card-meta"><span>${e(new Date(order.ordered_at).toLocaleString("vi-VN"))}</span><span>${order.items?.length ?? ""} ${order.items?.length ? "sản phẩm" : ""}</span><strong>${formatVnd(order.total)}</strong></div><div class="order-card-foot"><span>${order.demo && order.payment_provider==="payos" ? "payOS · Chưa đối soát" : order.demo ? (order.payment_status==="paid" ? "Đã xác nhận" : "Chưa xác nhận")+" · Không thu tiền" : `Thanh toán · ${e(({paid:"Đã thanh toán",failed:"Thất bại",unpaid:"Chưa thanh toán"})[order.payment_status] || "Chưa cập nhật")}`}</span><button class="text-link" data-action="order-detail" data-order="${e(order.id)}">Xem chi tiết ${icon("arrow", 15)}</button></div>${order.demo ? demoShipping(order) : ""}${state.orderDetails?.[order.id] ? `<div class="order-details">${(state.orderDetails[order.id].items || []).map((item) => `<div><span>${e(item.product_name)} × ${item.quantity}</span><strong>${formatVnd(item.line_total)}</strong>${reviewForm(order,item)}</div>`).join("") || `<p>Chưa có thông tin sản phẩm.</p>`}${!order.demo && order.payment_provider==="payos" && order.status==="pending_payment" ? `<button class="button button-secondary" data-action="sync-order" data-order="${e(order.id)}">Kiểm tra giao dịch</button>` : ""}${!(order.demo && order.payment_provider==="payos") && order.payment_status !== "paid" && ["pending_payment","payment_failed"].includes(order.status) ? `<button class="button button-secondary" data-action="resume-payment" data-order="${e(order.id)}">${order.demo && order.payment_provider==="payos" ? "Xem mã payOS" : order.demo ? "Xác nhận đặt thử" : "Mở thanh toán"}</button>` : ""}</div>` : ""}</article>`).join("")}</section>`;
+  return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Theo dõi đơn hàng và tiến độ giao hàng.", crumbs: ["Đơn hàng"] })}<section class="container order-list">${state.orders.map((order) => `<article class="order-card"><div class="order-card-head"><div><span class="eyebrow">MÃ ĐƠN</span><h2>${e(order.id)}</h2></div><span class="status-pill status-${e(order.status)}">${e(statusLabels[order.status] || order.status)}</span></div><div class="order-card-meta"><span>${e(new Date(order.ordered_at).toLocaleString("vi-VN"))}</span><span>${order.items?.length ?? ""} ${order.items?.length ? "sản phẩm" : ""}</span><strong>${formatVnd(order.total)}</strong></div><div class="order-card-foot"><span>${order.demo && order.payment_provider==="payos" ? "payOS · Chưa đối soát" : order.demo ? (order.payment_status==="paid" ? "Đã xác nhận" : "Chưa xác nhận")+" · Không thu tiền" : `Thanh toán · ${e(({paid:"Đã thanh toán",failed:"Thất bại",unpaid:"Chưa thanh toán"})[order.payment_status] || "Chưa cập nhật")}`}</span><button class="text-link" data-action="order-detail" data-order="${e(order.id)}">Xem chi tiết ${icon("arrow", 15)}</button></div>${order.demo ? demoShipping(order) : ""}${state.orderDetails?.[order.id] ? `<div class="order-details">${(state.orderDetails[order.id].items || []).map((item) => `<div><span>${e(item.product_name)} × ${item.quantity}</span><strong>${formatVnd(item.line_total)}</strong>${reviewForm(order,item)}</div>`).join("") || `<p>Chưa có thông tin sản phẩm.</p>`}${!order.demo && order.payment_provider==="payos" && order.status==="pending_payment" ? `<button class="button button-secondary" data-action="sync-order" data-order="${e(order.id)}">Kiểm tra giao dịch</button>` : ""}${!(order.demo && order.payment_provider==="payos") && order.payment_status !== "paid" && ["pending_payment","payment_failed"].includes(order.status) ? `<button class="button button-secondary" data-action="resume-payment" data-order="${e(order.id)}">${order.payment_provider==="payos" ? "Xem mã VietQR" : order.demo ? "Xác nhận đặt thử" : "Mở thanh toán"}</button>` : ""}</div>` : ""}</article>`).join("")}</section>`;
 }
 
 function articleCard(article, index = 0) {
@@ -734,14 +738,14 @@ async function refreshSession() {
   state.ordersStatus = "";
 }
 
-async function addToCart(productId, quantity=1) {
+async function addToCart(productId, quantity=1, checkout=false) {
   if (state.adding) return;
   state.adding = true;
-  try { await performAdd(productId, quantity); }
+  try { await performAdd(productId, quantity, checkout); }
   finally { state.adding = false; }
 }
 
-async function performAdd(productId, quantity) {
+async function performAdd(productId, quantity, checkout) {
   if (state.demo && !state.user) {
     try { await api.guest(); await refreshSession(); }
     catch (error) { setNotice(error.message,"error"); return; }
@@ -752,8 +756,12 @@ async function performAdd(productId, quantity) {
   try {
     const cart = await api.addCartItem(productId, quantity, state.csrfToken, state.attribution);
     updateCartFromResponse(cart);
-    await render();
-    if (state.demo) navigate("/gio-hang");
+    if (checkout && cart.items.length === 1 && cart.items[0].quantity === quantity) {
+      navigate("/thanh-toan");
+      return;
+    }
+    if (checkout || state.demo) navigate("/gio-hang");
+    else await render();
     setNotice("Đã thêm vào giỏ hàng.");
   } catch (error) {
     setNotice(error.message, "error");
@@ -888,9 +896,9 @@ app.addEventListener("click", async (event) => {
   }
   if (action === "preview") return previewCheckout(button);
   if (action==="step") return updateQuantity(button.closest(".stock-panel"),Number(button.dataset.step));
-  if (action === "add-to-cart") {
+  if (action === "add-to-cart" || action === "buy-qr") {
     const panel = button.closest(".stock-panel");
-    return addToCart(button.dataset.product,panel ? updateQuantity(panel) : 1);
+    return addToCart(button.dataset.product,panel ? updateQuantity(panel) : 1, action === "buy-qr");
   }
   if (action === "focus-search") { navigate("/san-pham"); setTimeout(() => document.querySelector('[name="q"]')?.focus(), 50); }
   if (action === "menu") { const menu = document.querySelector(".mobile-nav"); menu.hidden = !menu.hidden; }

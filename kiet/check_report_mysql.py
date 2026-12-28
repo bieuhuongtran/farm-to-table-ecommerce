@@ -5,16 +5,39 @@ import secrets
 import sys
 from unittest.mock import patch
 
-import pymysql
-from werkzeug.security import generate_password_hash
-from werkzeug.test import Client
-from werkzeug.wrappers import Response
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+def scan_evidence():
+    from PIL import Image
+    try:
+        import zxingcpp
+    except ImportError:
+        import cv2
+        detector = cv2.QRCodeDetector()
+        def decode(path):
+            import numpy as np
+            with Image.open(path) as image:
+                return detector.detectAndDecode(np.asarray(image.convert("L")))[0]
+    else:
+        def decode(path):
+            with Image.open(path) as image:
+                result = zxingcpp.read_barcode(image)
+                return result.text if result else None
+
+    for name, expected in (
+        ("catalog", "https://ngdangkhoa0605-web.github.io/farm-trace/"),
+        ("website", "https://mua-lanh-khoa.onrender.com/"),
+    ):
+        path = ROOT / "khoa" / "evidence" / f"{name}-qr.png"
+        if decode(path) != expected:
+            raise ValueError(f"Unexpected QR destination in {path.name}")
+        print(path.name, expected)
 
 
 def check_qr(encoded, expected):
-    if "--scan" not in sys.argv:
+    if "--scan-payments" not in sys.argv:
         return
     import base64
     import re
@@ -34,9 +57,13 @@ def check_qr(encoded, expected):
 
 
 def exercise():
+    from werkzeug.test import Client
+    from werkzeug.wrappers import Response
     from web import application, commerce
     client = Client(application, Response)
     origin = "https://localhost"
+    with client.get("/src/app.mjs", base_url=origin) as module:
+        assert module.status_code == 200 and module.mimetype == "text/javascript"
     headers = {}
 
     def call(path, body=None, expected=200, method=None):
@@ -173,6 +200,7 @@ def exercise():
         assert call("/api/shipping/quote",body)["fee"]==23000
         assert quote.call_args.args[1]["weight"]==200
         test=call("/api/orders",body,201)["order"]
+        assert test["total"] == body["expected_total"]
         assert test["id"].startswith("FT-") and not test["demo"] and test["payment_provider"]=="payos"
         assert all(c.args[0]=="v2/shipping-order/fee" for c in quote.call_args_list)
         assert not bank.called
@@ -210,6 +238,7 @@ def exercise():
         info.transactions=[SimpleNamespace(reference="TEST",amount=74000)]
         for _ in range(2):
             assert call("/api/payments/payos/check",req)["status"]=="paid"
+        call(status, {"status":"cancelled"}, 409, "PATCH")
         assert call(dashboard)["summary"]["received"]==74000
         for step in ("shipping","completed"):
             call(status,dict(status=step),method="PATCH")
@@ -243,6 +272,17 @@ def exercise():
 
 
 if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser()
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--scan", action="store_true", help="Check two saved QR images offline and exit")
+    modes.add_argument("--scan-payments", action="store_true", help="Decode mocked checkout QR during MySQL tests")
+    if parser.parse_args().scan:
+        scan_evidence()
+        sys.exit(0)
+
+    import pymysql
+    from werkzeug.security import generate_password_hash
     staff_password = secrets.token_urlsafe(24)
     name = "report_test_" + secrets.token_hex(8)
     host = "127.0.0.1"

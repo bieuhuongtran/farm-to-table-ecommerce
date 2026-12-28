@@ -1137,13 +1137,18 @@ def get_order(order_id):
     return jsonify(order=order_json(order))
 
 
-def release_inventory(order, actor=None):
-    # The caller holds the order lock and only releases a non-terminal reservation.
+def release_reservation(order, actor=None):
+    # Caller holds the order lock and has ruled out payment.
+    order.payment_reference = None
     for item in OrderItem.query.filter_by(order_id=order.id).order_by(OrderItem.product_id).all():
         p = Product.query.filter_by(id=item.product_id).with_for_update().one()
         p.stock_quantity += item.quantity
         db.session.add(InventoryMovement(product_id=p.id, change_quantity=item.quantity,
             reason="order_cancelled_restore", reference=order.id, actor_user_id=actor))
+    if order.voucher_code:
+        used_voucher = Voucher.query.filter_by(code=order.voucher_code).with_for_update().first()
+        if used_voucher and used_voucher.used_count > 0:
+            used_voucher.used_count -= 1
 
 
 @app.post("/api/demo/orders/<order_id>/advance")
@@ -1168,14 +1173,11 @@ def update_order_status(order_id):
     if data["status"] != "cancelled" and {"processing":"shipping","shipping":"completed"}.get(order.status) != data["status"]:
         return json_error("Chuyển trạng thái không hợp lệ.", 409)
     if data["status"] == "cancelled":
+        if order.payment_status == "paid":
+            return json_error("Đơn đã thanh toán. Cần xử lý hoàn tiền trước khi hủy.", 409)
         if order.payment_provider == "payos" and order.payment_reference:
             return json_error("Cần xử lý liên kết hoặc hoàn tiền tại payOS trước khi hủy.", 409)
-        order.payment_reference = None
-        if order.voucher_code:
-            used_voucher = Voucher.query.filter_by(code=order.voucher_code).with_for_update().first()
-            if used_voucher and used_voucher.used_count > 0:
-                used_voucher.used_count -= 1
-        release_inventory(order, g.current_user.id)
+        release_reservation(order, g.current_user.id)
     order.status = data["status"]
     db.session.commit()
     return jsonify(order=order_json(order))
@@ -1242,7 +1244,7 @@ def reconcile(order, payment, notice=None):
     if not payment and not recovering:
         if (not notice and not order.payment_reference and can_pay(order.status, order.payment_status)
                 and (utcnow()-order.ordered_at).total_seconds() >= 600):
-            release_inventory(order)
+            release_reservation(order)
             order.status, order.payment_status = "cancelled", "failed"
             db.session.commit()
             return jsonify(status="EXPIRED")
@@ -1264,7 +1266,7 @@ def reconcile(order, payment, notice=None):
             or info.order_code != bank_code(order) or info.amount != order.total):
         return json_error("Liên kết không khớp đơn.", 409)
     if info.status in ("CANCELLED", "EXPIRED") and not notice and not info.amount_paid and not info.transactions:
-        release_inventory(order)
+        release_reservation(order)
         order.status, order.payment_status = "cancelled", "failed"
         db.session.commit()
         return jsonify(status=info.status)

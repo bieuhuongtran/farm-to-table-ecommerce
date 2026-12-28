@@ -50,11 +50,22 @@ Dashboard có 7 đơn, 4 đơn được đánh dấu đã thanh toán, 1 đơn q
 - [ ] **Ưu tiên cao** thu hồi token GHN từng bị lộ, thay khóa trên Render, xác nhận khóa cũ hết hiệu lực. Đổi mật khẩu mẫu, cấp tài khoản riêng cho từng quản lý, bật MFA nơi hỗ trợ và dùng [kho bí mật](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html).
 - [ ] Trên staging, kiểm thử cách ly dữ liệu hai khách, giới hạn đăng nhập sai, hết hạn phiên và từ chối webhook sai chữ ký. Kiểm tra nhật ký không chứa mật khẩu, token hoặc dữ liệu ngân hàng.
 
+### Mua từ mã sản phẩm
+
+Quét tem để mở trang sản phẩm. Khi giỏ trống, chọn số lượng rồi bấm **Mua ngay với VietQR** cho sản phẩm được duyệt hoặc **Đặt thử với QR** cho hàng mẫu. Nếu giỏ đã có hàng, kiểm tra giỏ và tiếp tục đặt hàng. Không trộn hai loại hàng.
+
+Xác nhận địa chỉ, phí vận chuyển và tổng tiền trước khi tạo đơn. Mã VietQR do payOS cấp cho từng đơn, không in cố định trên từng SKU. Nếu đã chuyển, vào Đơn hàng → Kiểm tra giao dịch, tránh chuyển lần nữa. QR đặt thử chỉ chứa thông tin, không thu tiền.
+
 ### Chạy lại kiểm thử QR
 
 Từ thư mục gốc, dùng môi trường Python đã cài phụ thuộc của `kiet` và `khoa`. Cấu hình `DB_USER`, `DB_PASSWORD`, `DB_PORT` cho MySQL tại `127.0.0.1` có quyền tạo và xóa schema thử nghiệm. Không dùng tài khoản Filess.
 
 ```powershell
 python -m pip install Pillow==13.0.0 zxing-cpp==3.2.2
+# Hai ảnh QR tĩnh, không cần MySQL
 python -X utf8 kiet/check_report_mysql.py --scan
+# Build trước khi chạy các bài tích hợp MySQL
+npm.cmd --prefix huong run build
+python -X utf8 kiet/check_checkout_mysql.py
+python -X utf8 kiet/check_report_mysql.py --scan-payments
 ```

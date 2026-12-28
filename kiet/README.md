@@ -131,9 +131,12 @@ Lệnh trên chỉ quét ảnh QR đã lưu trong `khoa/evidence/`. Nếu ZXing-
 Kiểm thử nghiệp vụ cần MySQL cục bộ riêng tại `127.0.0.1` và tài khoản có quyền tạo/xóa database test:
 
 ```powershell
+npm.cmd --prefix huong run build
 python -X utf8 kiet/check_checkout_mysql.py
-python -X utf8 kiet/check_report_mysql.py
+python -X utf8 kiet/check_report_mysql.py --scan-payments
 ```
+
+Cờ `--scan-payments` dùng Pillow và ZXing để giải mã QR do API kiểm thử tạo từ dữ liệu giả lập. Bỏ cờ này nếu chỉ kiểm thử nghiệp vụ.
 
 Không chạy hai lệnh MySQL test với host Filess/production. Các script tạo schema kiểm thử riêng rồi xóa sau khi chạy.
 
