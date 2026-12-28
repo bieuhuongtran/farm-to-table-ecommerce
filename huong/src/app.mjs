@@ -565,13 +565,30 @@ async function operate(button) {
 }
 
 
+function orderService(order) {
+  const ticket = order.service;
+  const kind = order.request_kind;
+  if (!ticket && !kind) return "";
+  const labels = {pending:"Đang chờ cửa hàng xử lý", rejected:"Cửa hàng đã từ chối",
+    cancelled:"Đã hủy đơn", refund_due:"Đã duyệt hoàn tiền, chờ cửa hàng chuyển tiền"};
+  const current = ticket ? `<p role="status"><b>${ticket.kind==="refund"?"Hoàn tiền":"Hủy đơn"}</b> · ${e(labels[ticket.state])}</p>` : "";
+  if (!kind || (ticket && ticket.state !== "rejected")) return current;
+  const refund = kind === "refund";
+  return `${current}<details class="order-request"><summary>${refund ? "Yêu cầu hoàn tiền" : "Yêu cầu hủy đơn"}</summary>
+    <form data-form="order-request" data-order="${e(order.id)}" data-kind="${kind}">
+      <label>Lý do ${refund?"hoàn tiền":"hủy đơn"}<textarea name="reason" minlength="3" maxlength="500" rows="3" required placeholder="Không nhập số tài khoản, mật khẩu hay OTP"></textarea></label>
+      <p>${refund ? "Cửa hàng sẽ xem xét trước khi hoàn tiền." : "Vui lòng không chuyển tiền trong khi chờ hủy đơn."}</p>
+      <button class="button button-secondary" type="submit">Gửi yêu cầu</button>
+    </form></details>`;
+}
+
 function ordersPage() {
   if (!state.user) return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Đăng nhập để xem trạng thái các đơn do tài khoản tạo.", crumbs: ["Đơn hàng"] })}<div class="container">${emptyState("Đăng nhập để theo dõi đơn", "Sử dụng tài khoản đã đặt hàng.", link("/dang-nhap?next=%2Fdon-hang", "Đăng nhập", 'class="button button-primary"'))}</div>`;
   if (state.ordersStatus === "loading") return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Đang yêu cầu danh sách từ hệ thống.", crumbs: ["Đơn hàng"] })}<div class="container">${loading()}</div>`;
   if (state.ordersError) return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Không thể tải trạng thái.", crumbs: ["Đơn hàng"] })}<div class="container">${errorState(state.ordersError, "retry-orders")}</div>`;
   if (!state.orders.length) return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Đơn hàng của bạn sẽ xuất hiện tại đây.", crumbs: ["Đơn hàng"] })}<div class="container">${emptyState("Chưa có đơn hàng", "Hệ thống chưa trả về đơn nào cho tài khoản này.", link("/san-pham", "Khám phá sản phẩm", 'class="button button-primary"'))}</div>`;
   const statusLabels = { pending_payment: state.demo ? "Chờ xác nhận" : "Chờ thanh toán", payment_failed: state.demo ? "Cần xác nhận lại" : "Thanh toán thất bại", processing: "Đang xử lý", shipping: "Đang giao", completed: "Hoàn tất", cancelled: "Đã hủy" };
-  return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Theo dõi đơn hàng và tiến độ giao hàng.", crumbs: ["Đơn hàng"] })}<section class="container order-list">${state.orders.map((order) => `<article class="order-card"><div class="order-card-head"><div><span class="eyebrow">MÃ ĐƠN</span><h2>${e(order.id)}</h2></div><span class="status-pill status-${e(order.status)}">${e(!order.demo && order.status==="pending_payment" ? "Chờ thanh toán" : statusLabels[order.status] || order.status)}</span></div><div class="order-card-meta"><span>${e(new Date(order.ordered_at).toLocaleString("vi-VN"))}</span><span>${order.items?.length ?? ""} ${order.items?.length ? "sản phẩm" : ""}</span><strong>${formatVnd(order.total)}</strong></div><div class="order-card-foot"><span>${order.demo && order.payment_provider==="payos" ? "payOS · Chưa đối soát" : order.demo ? (order.payment_status==="paid" ? "Đã xác nhận" : "Chưa xác nhận")+" · Không thu tiền" : `Thanh toán · ${e(({paid:"Đã thanh toán",failed:"Thất bại",unpaid:"Chưa thanh toán"})[order.payment_status] || "Chưa cập nhật")}`}</span><button class="text-link" data-action="order-detail" data-order="${e(order.id)}">Xem chi tiết ${icon("arrow", 15)}</button></div>${order.demo ? demoShipping(order) : ""}${state.orderDetails?.[order.id] ? `<div class="order-details">${(state.orderDetails[order.id].items || []).map((item) => `<div><span>${e(item.product_name)} × ${item.quantity}</span><strong>${formatVnd(item.line_total)}</strong>${reviewForm(order,item)}</div>`).join("") || `<p>Chưa có thông tin sản phẩm.</p>`}${!order.demo && order.payment_provider==="payos" && order.status==="pending_payment" ? `<button class="button button-secondary" data-action="sync-order" data-order="${e(order.id)}">Kiểm tra giao dịch</button>` : ""}${!(order.demo && order.payment_provider==="payos") && order.payment_status !== "paid" && ["pending_payment","payment_failed"].includes(order.status) ? `<button class="button button-secondary" data-action="resume-payment" data-order="${e(order.id)}">${order.payment_provider==="payos" ? "Xem mã VietQR" : order.demo ? "Xác nhận đặt thử" : "Mở thanh toán"}</button>` : ""}</div>` : ""}</article>`).join("")}</section>`;
+  return `${banner({ eyebrow: "THEO DÕI ĐƠN", title: "Đơn hàng của bạn", intro: "Theo dõi đơn hàng và tiến độ giao hàng.", crumbs: ["Đơn hàng"] })}<section class="container order-list">${state.orders.map((order) => `<article class="order-card"><div class="order-card-head"><div><span class="eyebrow">MÃ ĐƠN</span><h2>${e(order.id)}</h2></div><span class="status-pill status-${e(order.status)}">${e(!order.demo && order.status==="pending_payment" ? "Chờ thanh toán" : statusLabels[order.status] || order.status)}</span></div><div class="order-card-meta"><span>${e(new Date(order.ordered_at).toLocaleString("vi-VN"))}</span><span>${order.items?.length ?? ""} ${order.items?.length ? "sản phẩm" : ""}</span><strong>${formatVnd(order.total)}</strong></div><div class="order-card-foot"><span>${order.demo && order.payment_provider==="payos" ? "payOS · Chưa đối soát" : order.demo ? (order.payment_status==="paid" ? "Đã xác nhận" : "Chưa xác nhận")+" · Không thu tiền" : `Thanh toán · ${e(({paid:"Đã thanh toán",failed:"Thất bại",unpaid:"Chưa thanh toán"})[order.payment_status] || "Chưa cập nhật")}`}</span><button class="text-link" data-action="order-detail" data-order="${e(order.id)}">Xem chi tiết ${icon("arrow", 15)}</button></div>${order.demo ? demoShipping(order) : ""}${orderService(order)}${state.orderDetails?.[order.id] ? `<div class="order-details">${(state.orderDetails[order.id].items || []).map((item) => `<div><span>${e(item.product_name)} × ${item.quantity}</span><strong>${formatVnd(item.line_total)}</strong>${reviewForm(order,item)}</div>`).join("") || `<p>Chưa có thông tin sản phẩm.</p>`}${!order.demo && order.payment_provider==="payos" && order.status==="pending_payment" ? `<button class="button button-secondary" data-action="sync-order" data-order="${e(order.id)}">Kiểm tra giao dịch</button>` : ""}${!order.archived && order.service?.state!=="pending" && !(order.demo && order.payment_provider==="payos") && order.payment_status !== "paid" && ["pending_payment","payment_failed"].includes(order.status) ? `<button class="button button-secondary" data-action="resume-payment" data-order="${e(order.id)}">${order.payment_provider==="payos" ? "Xem mã VietQR" : order.demo ? "Xác nhận đặt thử" : "Mở thanh toán"}</button>` : ""}</div>` : ""}</article>`).join("")}</section>`;
 }
 
 function articleCard(article, index = 0) {
@@ -789,6 +806,21 @@ async function handleSubmit(form, event) {
   event.preventDefault();
   const data = new FormData(form);
   if (["listing","stock","rating"].includes(form.dataset.form)) return submitOperations(form, data);
+  if (form.dataset.form === "order-request") {
+    const submit = form.querySelector("button");
+    if (submit.disabled) return;
+    submit.disabled = true;
+    try {
+      await api.request("/api/orders/"+encodeURIComponent(form.dataset.order)+"/request", {
+        method:"POST", csrfToken:state.csrfToken, body:{kind:form.dataset.kind, reason:data.get("reason").trim()}
+      });
+      state.ordersStatus = "";
+      state.orderDetails = {};
+      await render();
+      setNotice("Đã gửi yêu cầu đến cửa hàng.");
+    } catch (error) { submit.disabled = false; setNotice(error.message, "error"); }
+    return;
+  }
   if (form.dataset.form === "catalog") {
     const params = new URLSearchParams();
     const query = String(data.get("q") || "").trim();

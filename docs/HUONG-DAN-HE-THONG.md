@@ -1,5 +1,13 @@
 # Mùa Lành — Truy cập hệ thống và danh sách việc cần làm
 
+## Xóa đơn, yêu cầu hủy và hoàn tiền
+
+- **Khách hàng** vào [Đơn hàng](https://mua-lanh-khoa.onrender.com/don-hang) trong đúng tài khoản hoặc phiên khách đã đặt. Chọn yêu cầu hủy cho đơn chưa thanh toán hoặc yêu cầu hoàn tiền cho đơn đã thanh toán. Nhập lý do, không gửi OTP hay thông tin ngân hàng.
+- **Quản lý** vào [Quản lý](https://mua-lanh-khoa.onrender.com/quan-ly), lọc **Yêu cầu hủy / hoàn tiền** để duyệt hoặc từ chối. Tạm dừng giao khi chờ duyệt. Với mã đang hoạt động, chờ hết hạn hoặc hủy trên payOS rồi bấm **Đối soát payOS**. Nếu tiền đến trong lúc chờ hủy, kiểm tra yêu cầu hoàn tiền.
+- Duyệt hoàn tiền chỉ ghi nhận nghĩa vụ hoàn. Quản lý phải hoàn riêng và lưu chứng từ. Báo cáo tiền đã thu tính theo giao dịch gốc, không tự trừ số tiền yêu cầu.
+- **Xóa đơn** chuyển vào **Đã xóa** và loại khỏi báo cáo bán hàng hiện hành. **Khôi phục** đưa đơn trở lại báo cáo. Lịch sử payOS và đơn của người mua vẫn được lưu. Đơn chưa trả nhận tiền sau khi lưu trữ sẽ tự trở lại danh sách.
+- Khi triển khai, ứng dụng tạo bảng `kiet_demo_order_cases` nếu chưa có. Không lưu bản sao dữ liệu đơn hàng vào Git.
+
 ## Mở thanh toán cho danh mục OCOP
 
 Quản lý đã duyệt chuyển 87 SKU Sơn La sang payOS. Việc triển khai mã nguồn không tự bật thu tiền. Chỉ kích hoạt sau khi đối chiếu tên, SKU, đơn vị, giá và tồn kho trên MySQL. Đối chiếu số lượng hiển thị trong trang Quản lý và trường `payos` trên từng sản phẩm. Giá và tồn kho ban đầu do nhóm tạo, không phải thông tin xác nhận của nguồn OCOP.

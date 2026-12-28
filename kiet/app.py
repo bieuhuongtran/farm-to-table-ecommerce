@@ -186,7 +186,21 @@ class Voucher(db.Model):
     is_active = db.Column(db.Boolean, nullable=False, default=True)
 
 
+class OrderCase(db.Model):
+    __tablename__ = TABLE_PREFIX + "order_cases"
+    order_id = db.Column(db.String(40), db.ForeignKey(TABLE_PREFIX+"orders.id"), primary_key=True)
+    archived_at = db.Column(db.DateTime, index=True)
+    archived_by = db.Column(db.Integer)
+    kind = db.Column(db.String(16))
+    reason = db.Column(db.String(500))
+    state = db.Column(db.String(24))
+    requested_at = db.Column(db.DateTime)
+    decided_by = db.Column(db.Integer)
+    decided_at = db.Column(db.DateTime)
+
+
 class Order(db.Model):
+    case = db.relationship("OrderCase", uselist=False, lazy="selectin", viewonly=True)
     __tablename__ = TABLE_PREFIX + "orders"
     id = db.Column(db.String(40), primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey(TABLE_PREFIX + "users.id"), nullable=False, index=True)
@@ -694,6 +708,22 @@ def product_json(p: Product):
         "is_active": p.is_active}
 
 
+def case_info(order):
+    case = order.case
+    if not case or not case.kind:
+        return None
+    return dict(kind=case.kind, reason=case.reason, state=case.state)
+
+
+def request_kind(order):
+    if not live_order(order) or order.status == "cancelled":
+        return None
+    if order.payment_status == "paid":
+        return "refund"
+    if can_pay(order.status, order.payment_status):
+        return "cancel"
+
+
 def order_json(order: Order, include_items=True):
     result = {"demo":REPORT_DEMO and not live_order(order), "tracking":"GHN-THU-"+order.id if REPORT_DEMO and not live_order(order) and order.payment_status=="paid" else None,
               "id": order.id, "ordered_at": order.ordered_at.isoformat() + "Z",
@@ -703,7 +733,9 @@ def order_json(order: Order, include_items=True):
         "subtotal": order.subtotal, "discount": order.discount, "total": order.total, "shipping_fee": order.shipping_fee,
         "utm_medium": order.utm_medium, "voucher_code": order.voucher_code, "status": order.status,
         "payment_status": order.payment_status, "payment_provider": order.payment_provider,
-        "payment_reference": order.payment_reference}
+        "payment_reference": order.payment_reference, "service": case_info(order),
+        "archived": bool(order.case and order.case.archived_at),
+        "request_kind": request_kind(order)}
     if include_items:
         items = OrderItem.query.filter_by(order_id=order.id).all()
         result["items"] = [{"product_id": i.product_id, "batch_id": i.batch_id,
@@ -1132,12 +1164,51 @@ def create_order():
         return json_error("Không thể tạo đơn hàng lúc này.", 500)
 
 
+@app.post("/api/management/orders/sample-backup")
+@roles_required("admin", "staff")
+def sample_backup():
+    # Only a declared list of sandbox IDs is eligible. Never export bank data.
+    data = request.get_json(silent=True) or {}
+    ids = data.get("ids") if isinstance(data, dict) else None
+    if (not REPORT_DEMO or not isinstance(ids, list) or not 1 <= len(ids) <= 100
+            or not all(isinstance(i, str) and i.startswith("ML-") for i in ids)):
+        return json_error("Chọn mã đơn mẫu cụ thể.")
+    orders = Order.query.filter(Order.id.in_(ids)).order_by(Order.id).with_for_update().all()
+    if (len(orders) != len(ids) or any(o.payment_provider not in ("sandbox-local","sandbox") for o in orders)
+            or BankPayment.query.filter(BankPayment.order_id.in_(ids)).first()):
+        return json_error("Chỉ được xóa vĩnh viễn đơn mẫu không có dữ liệu ngân hàng.", 409)
+
+    def serialize(rows):
+        return [{col.name: (value.isoformat() if isinstance(value, datetime) else str(value)
+                            if isinstance(value, Decimal) else value)
+                 for col in row.__table__.columns for value in [getattr(row,col.name)]} for row in rows]
+
+    snapshot = {Order.__tablename__: serialize(orders)}
+    children = (OrderItem, CommerceEvent, Review, OrderCase)
+    for model in children:
+        rows = model.query.filter(model.order_id.in_(ids)).order_by(*model.__table__.primary_key).with_for_update().all()
+        snapshot[model.__tablename__] = serialize(rows)
+    blob = json.dumps(snapshot, ensure_ascii=False, sort_keys=True).encode("utf8")
+    if data.get("action") == "backup":
+        return app.response_class(blob, mimetype="application/json",
+                                  headers={"Cache-Control":"private, no-store"})
+    if data.get("action") != "purge" or data.get("backup_sha256") != hashlib.sha256(blob).hexdigest():
+        return json_error("Bản sao chưa khớp. Hãy sao lưu lại trước khi xóa.",409)
+    for model in children:
+        model.query.filter(model.order_id.in_(ids)).delete(synchronize_session=False)
+    Order.query.filter(Order.id.in_(ids)).delete(synchronize_session=False)
+    db.session.commit()
+    return jsonify(deleted=len(orders))
+
+
 @app.get("/api/management/dashboard")
 @roles_required("admin", "staff")
 def management_dashboard():
+    archived = db.select(OrderCase.order_id).where(OrderCase.archived_at.isnot(None))
+    active = Order.id.not_in(archived)
     # Aggregate in MySQL. Do not return payment links, references or buyer details.
     groups = db.session.query(Order.payment_provider, Order.payment_status, Order.status,
-                              db.func.count(Order.id), db.func.sum(Order.total)).group_by(
+                              db.func.count(Order.id), db.func.sum(Order.total)).filter(active).group_by(
                                   Order.payment_provider, Order.payment_status, Order.status).all()
     summary = dict(orders=0, pending=0, confirmed=0, received=0, processing=0, shipping=0)
     for provider, payment, status, count, amount in groups:
@@ -1153,10 +1224,13 @@ def management_dashboard():
             summary[status] += count
 
     summary["received"] = int(db.session.query(db.func.sum(Order.total)).join(
-        BankPayment, BankPayment.order_id==Order.id).filter(Order.id.like("FT-%"),
+        BankPayment, BankPayment.order_id==Order.id).filter(active, Order.id.like("FT-%"),
         Order.payment_provider=="payos", Order.payment_status=="paid", BankPayment.verified_at.isnot(None)).scalar() or 0)
-    query = Order.query
     stage = request.args.get("stage")
+    if stage == "requests":
+        query = Order.query.join(OrderCase).filter(OrderCase.kind.isnot(None)).order_by(OrderCase.requested_at.desc())
+    else:
+        query = Order.query.filter(Order.id.in_(archived) if stage == "archived" else active)
     if stage in ("processing", "shipping", "completed", "cancelled"):
         query = query.filter_by(status=stage)
     elif stage in ("paid", "failed", "unpaid"):
@@ -1178,7 +1252,8 @@ def management_dashboard():
             lines[item.order_id].append(dict(name=item.product_name, quantity=item.quantity))
     orders = [dict(id=o.id, date=o.ordered_at.isoformat()+"Z", total=o.total, fee=o.shipping_fee,
                    status=o.status, payment=o.payment_status, provider=o.payment_provider, items=lines[o.id],
-                   live=live_order(o), can_ship=o.payment_status=="paid" and o.payment_provider==("sandbox-local" if REPORT_DEMO and not live_order(o) else "payos")
+                   archived=bool(o.case and o.case.archived_at), service=case_info(o),
+                   live=live_order(o), can_ship=not (o.case and (o.case.archived_at or o.case.state in ("pending","refund_due"))) and o.payment_status=="paid" and o.payment_provider==("sandbox-local" if REPORT_DEMO and not live_order(o) else "payos")
                    and o.status in ("processing","shipping")) for o in rows]
     listed = set(db.session.scalars(db.select(Listing.product_id)))
     products = [dict(id=p.id, sku=p.sku, name=p.name, price=selling_price(p), stock=p.stock_quantity,
@@ -1209,8 +1284,67 @@ def get_order(order_id):
     return jsonify(order=order_json(order))
 
 
+@app.post("/api/orders/<order_id>/request")
+@login_required
+def customer_request(order_id):
+    order = Order.query.filter_by(id=order_id, user_id=g.current_user.id).with_for_update().first()
+    if not order:
+        return json_error("Không tìm thấy đơn hàng.", 404)
+    data = request.get_json(silent=True) or {}
+    kind = request_kind(order)
+    case = order.case or OrderCase(order_id=order.id)
+    if not isinstance(data, dict) or not kind or data.get("kind") != kind or case.state in ("pending", "refund_due", "refunded"):
+        return json_error("Đơn đã thay đổi hoặc đã có yêu cầu. Hãy tải lại.", 409)
+    reason = data.get("reason")
+    if not isinstance(reason, str) or not 3 <= len(reason.strip()) <= 500:
+        return json_error("Cần lý do từ 3 đến 500 ký tự.")
+    case.kind, case.reason, case.state = kind, reason.strip(), "pending"
+    case.requested_at, case.decided_at, case.decided_by = utcnow(), None, None
+    db.session.add(case)
+    db.session.commit()
+    return jsonify(state="pending"), 201
+
+
+@app.post("/api/management/orders/<order_id>/action")
+@roles_required("admin", "staff")
+def manage_order(order_id):
+    order = Order.query.filter_by(id=order_id).with_for_update().first()
+    if not order:
+        return json_error("Không tìm thấy đơn hàng.", 404)
+    action = (request.get_json(silent=True) or {}).get("action")
+    case = order.case or OrderCase(order_id=order.id)
+    if action in ("archive", "restore"):
+        if action == "archive" and (case.state in ("pending", "refund_due") or order.status == "shipping"):
+            return json_error("Cần xử lý yêu cầu hoặc giao hàng trước khi xóa.", 409)
+        case.archived_at = utcnow() if action == "archive" else None
+        case.archived_by = g.current_user.id if case.archived_at else None
+    else:
+        if case.state != "pending" or action not in ("approve", "reject"):
+            return json_error("Không có yêu cầu đang chờ.", 409)
+        if action == "reject":
+            case.state = "rejected"
+        elif case.kind == "refund" and order.payment_status == "paid":
+            # Approval is not a transfer. Keep the gross payment ledger intact.
+            case.state = "refund_due"
+        elif case.kind == "cancel" and can_pay(order.status, order.payment_status):
+            if order.payment_reference or db.session.get(BankPayment, order.id):
+                return json_error("Chờ mã hết hạn hoặc hủy trong payOS, sau đó bấm Đối soát payOS.", 409)
+            release_reservation(order, g.current_user.id)
+            order.status, order.payment_status = "cancelled", "failed"
+            case.state = "cancelled"
+        else:
+            return json_error("Trạng thái giao dịch đã thay đổi.", 409)
+        case.decided_at, case.decided_by = utcnow(), g.current_user.id
+    db.session.add(case)
+    db.session.commit()
+    return jsonify(ok=True)
+
+
 def release_reservation(order, actor=None):
     # Caller holds the order lock and has ruled out payment.
+    if order.case and order.case.kind == "cancel" and order.case.state == "pending":
+        order.case.state = "cancelled"
+        order.case.decided_at = utcnow()
     order.payment_reference = None
     for item in OrderItem.query.filter_by(order_id=order.id).order_by(OrderItem.product_id).all():
         p = Product.query.filter_by(id=item.product_id).with_for_update().one()
@@ -1235,6 +1369,8 @@ def update_order_status(order_id):
     if data.get("status") not in allowed: return json_error("Trạng thái đơn hàng không hợp lệ.")
     order = db.session.execute(db.select(Order).where(Order.id == order_id).with_for_update()).scalar_one_or_none()
     if not order: return json_error("Không tìm thấy đơn hàng.", 404)
+    if order.case and (order.case.archived_at or order.case.state in ("pending", "refund_due")):
+        return json_error("Hãy khôi phục đơn hoặc xử lý yêu cầu trước.", 409)
     if order.status == "completed" or order.status == "cancelled": return json_error("Đơn đã ở trạng thái kết thúc.", 409)
     if data["status"] != "cancelled" and order.payment_status != "paid": return json_error("Đơn chưa được thanh toán.", 409)
     if legacy and live_order(order):
@@ -1356,6 +1492,11 @@ def reconcile(order, payment, notice=None):
         db.session.add(payment)
     payment.bank_reference = info.transactions[0].reference
     payment.verified_at = utcnow()
+    # Never hide newly received money when an old pending link settles late.
+    if order.case and order.case.archived_at:
+        order.case.archived_at = order.case.archived_by = None
+    if order.case and order.case.kind == "cancel" and order.case.state == "pending":
+        order.case.kind = "refund"
     order.payment_status, order.status = "paid", "processing"
     record_event("purchase", user_id=order.user_id, order_id=order.id, region=order.region,
                  device_type=order.device_type, utm_source=order.utm_source, utm_medium=order.utm_medium,
@@ -1418,6 +1559,8 @@ def bank_session():
     payment = BankPayment.query.filter_by(order_id=order.id).with_for_update().first()
     if request.path.endswith("/check"):
         return reconcile(order, payment)
+    if order.case and (order.case.archived_at or order.case.state == "pending"):
+        return json_error("Đơn lưu trữ hoặc đang chờ xử lý. Không chuyển tiền.", 409)
     if not can_pay(order.status, order.payment_status) or order.total <= 0:
         return json_error("Đơn không thể thanh toán.", 409)
     if payment and REPORT_DEMO and (utcnow() - order.ordered_at).total_seconds() >= 600:

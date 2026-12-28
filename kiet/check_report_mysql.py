@@ -234,6 +234,7 @@ def exercise():
         info.id,info.amount,info.order_code,info.status="test",74000,link.order_code,"PENDING"
         assert call("/api/payments/payos/check",req)["status"]=="PENDING"
         from types import SimpleNamespace
+        call("/api/management/orders/"+test["id"]+"/action", {"action":"archive"})
         info.status,info.amount_paid,info.amount_remaining="PAID",74000,0
         info.transactions=[SimpleNamespace(reference="TEST",amount=74000)]
         for _ in range(2):
@@ -308,6 +309,46 @@ def exercise():
         assert payment["amount"] == order["total"]
         check_qr(payment["qr"], link.qr_code)
         client, headers = operator, operator_headers
+        refund = "/api/orders/"+test["id"]+"/request"
+        cancel = "/api/orders/"+order["id"]+"/request"
+        manage = lambda code: "/api/management/orders/"+code+"/action"
+        backup = "/api/management/orders/sample-backup"
+        call(refund, dict(kind="refund",reason="test"),404)
+        client, headers = customer, customer_headers
+        call(manage(order["id"]), {"action":"archive"},403)
+        call(backup,dict(ids=[oid],action="backup"),403)
+        call(refund, dict(kind="cancel",reason="test"),409)
+        call(refund, dict(kind="refund",reason="test"),201)
+        call(refund, dict(kind="refund",reason="test"),409)
+        call(cancel, dict(kind="cancel",reason="test"),201)
+        call("/api/payments/payos/session", req,409)
+        client, headers = operator, operator_headers
+        assert call(dashboard+"?stage=requests")["count"]==2
+        call(manage(order["id"]),{"action":"approve"},409)
+        call(manage(order["id"]),{"action":"reject"})
+        call(manage(test["id"]),{"action":"reject"})
+        call(manage(test["id"]),{"action":"archive"})
+        assert call(dashboard)["summary"]["received"]==0
+        assert call(dashboard+"?stage=archived")["count"]==1
+        call(manage(test["id"]),{"action":"restore"})
+        assert call(dashboard)["summary"]["received"]==74000
+        call(backup,dict(ids=[test["id"]],action="backup"),400)
+        snapshot=call(backup,dict(ids=[oid],action="backup"))
+        assert snapshot["kiet_demo_reviews"] and snapshot["kiet_demo_order_items"]
+        import hashlib, json
+        digest=hashlib.sha256(json.dumps(snapshot,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+        call(backup,dict(ids=[oid],action="purge",backup_sha256="bad"),409)
+        assert call(backup,dict(ids=[oid],action="purge",backup_sha256=digest))["deleted"]==1
+        for row in call(dashboard)["orders"]:
+            call(manage(row["id"]),{"action":"archive"})
+        assert not any(call(dashboard)["summary"].values())
+        assert call("/khoa/api/dashboard")["totals"]["orders"]==0
+        client, headers = customer, customer_headers
+        call(refund,dict(kind="refund",reason="returned"),201)
+        client, headers = operator, operator_headers
+        call(manage(test["id"]),{"action":"approve"})
+        reviewed=call("/api/orders/"+test["id"])["order"]
+        assert reviewed["service"]["state"]=="refund_due" and reviewed["payment_status"]=="paid"
         call(sample, {"enabled":False})
         assert not call("/api/products/"+str(product["id"]), expected=404).get("product")
     call("/api/auth/logout", {})
