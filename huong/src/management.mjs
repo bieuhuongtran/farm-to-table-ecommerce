@@ -13,10 +13,10 @@ function orderRow(o) {
   const next = o.status === "processing" ? "shipping" : "completed";
   const action = o.can_ship ? `<button class="ops-button" data-move="${e(o.id)}" data-stage="${next}">
     ${next==="shipping" ? "Chuyển sang đang giao" : "Hoàn tất giao hàng"}</button>` : "";
-  return `<tr><td><b>${e(o.id)}</b>${o.live && !o.payment_test?`<button data-contact="${e(o.id)}">Người nhận</button><small></small>`:""}<small>${e(new Date(o.date).toLocaleString("vi-VN"))}</small></td>
-    <td>${o.payment_test ? "Kiểm thử payOS · Không giao hàng" : o.items.map(i=>e(i.name)+" × "+i.quantity).join("<br>")}</td>
+  return `<tr><td><b>${e(o.id)}</b>${o.live?`<button data-contact="${e(o.id)}">Người nhận</button><small></small>`:""}<small>${e(new Date(o.date).toLocaleString("vi-VN"))}</small></td>
+    <td>${o.items.map(i=>e(i.name)+" × "+i.quantity).join("<br>")}</td>
     <td>${money(o.total)}<small>Phí giao ${money(o.fee)}</small></td>
-    <td><b>${bank ? (sample ? "payOS · kiểm thử" : "payOS") : "Đặt thử"}</b><small>${payment}${o.webhook_verified ? " · Webhook tự động" : ""}</small>
+    <td><b>${bank ? (sample ? "payOS · kiểm thử" : "payOS") : "Đặt thử"}</b><small>${payment}</small>
       ${o.live && o.payment!=="paid" && o.status!=="cancelled"?`<button data-reconcile="${e(o.id)}">Đối soát payOS</button>`:""}</td>
     <td><span class="ops-tag">${e(stages[o.status] || o.status)}</span>${action}</td></tr>`;
 }

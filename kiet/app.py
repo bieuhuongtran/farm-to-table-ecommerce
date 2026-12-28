@@ -1036,7 +1036,7 @@ def create_voucher():
 @login_required
 def create_order():
     data = request.get_json(silent=True) or {}
-    if data.get("test_payos") or data.get("channel") in TEST_CHANNELS:
+    if data.get("test_payos"):
         return json_error("Đã đóng chế độ thử payOS.", 403)
     rows = CartItem.query.filter_by(user_id=g.current_user.id).order_by(CartItem.product_id).with_for_update().all()
     if not rows: return json_error("Giỏ hàng đang trống.", 409)
@@ -1132,32 +1132,6 @@ def create_order():
         return json_error("Không thể tạo đơn hàng lúc này.", 500)
 
 
-TEST_CHANNELS = ("payos_test", "payos_test_webhook")
-
-
-@app.post("/api/management/payos/test-order")
-@roles_required("admin", "staff")
-def create_payment_test():
-    """One pending real payment per operator. Never touch inventory or shipping."""
-    if not REPORT_DEMO or not bank_enabled():
-        return json_error("Chưa cấu hình thanh toán.", 503)
-    if request.get_json(silent=True) != {"confirm_vnd": 2000}:
-        return json_error("Cần xác nhận giao dịch thật 2.000đ.", 400)
-    uid = g.current_user.id
-    User.query.filter_by(id=uid).with_for_update().one()
-    order = Order.query.filter_by(user_id=uid, channel="payos_test", status="pending_payment",
-                                  payment_provider="payos").with_for_update().first()
-    if order:
-        return jsonify(order_id=order.id, amount=order.total)
-    order = Order(id="FT-" + secrets.token_hex(6).upper(), user_id=uid, channel="payos_test",
-                  recipient_name="Kiểm thử đối soát", phone="", address="Không giao hàng",
-                  subtotal=2000, discount=0, shipping_fee=0, total=2000, payment_provider="payos",
-                  status="pending_payment", payment_status="unpaid")
-    db.session.add(order)
-    db.session.commit()
-    return jsonify(order_id=order.id, amount=order.total), 201
-
-
 @app.get("/api/management/dashboard")
 @roles_required("admin", "staff")
 def management_dashboard():
@@ -1204,8 +1178,7 @@ def management_dashboard():
             lines[item.order_id].append(dict(name=item.product_name, quantity=item.quantity))
     orders = [dict(id=o.id, date=o.ordered_at.isoformat()+"Z", total=o.total, fee=o.shipping_fee,
                    status=o.status, payment=o.payment_status, provider=o.payment_provider, items=lines[o.id],
-                   payment_test=o.channel in TEST_CHANNELS, webhook_verified=o.channel=="payos_test_webhook",
-                   live=live_order(o), can_ship=o.channel not in TEST_CHANNELS and o.payment_status=="paid" and o.payment_provider==("sandbox-local" if REPORT_DEMO and not live_order(o) else "payos")
+                   live=live_order(o), can_ship=o.payment_status=="paid" and o.payment_provider==("sandbox-local" if REPORT_DEMO and not live_order(o) else "payos")
                    and o.status in ("processing","shipping")) for o in rows]
     listed = set(db.session.scalars(db.select(Listing.product_id)))
     products = [dict(id=p.id, sku=p.sku, name=p.name, price=selling_price(p), stock=p.stock_quantity,
@@ -1262,8 +1235,6 @@ def update_order_status(order_id):
     if data.get("status") not in allowed: return json_error("Trạng thái đơn hàng không hợp lệ.")
     order = db.session.execute(db.select(Order).where(Order.id == order_id).with_for_update()).scalar_one_or_none()
     if not order: return json_error("Không tìm thấy đơn hàng.", 404)
-    if order.channel in TEST_CHANNELS and data["status"] != "cancelled":
-        return json_error("Đơn kiểm thử không giao hàng.", 409)
     if order.status == "completed" or order.status == "cancelled": return json_error("Đơn đã ở trạng thái kết thúc.", 409)
     if data["status"] != "cancelled" and order.payment_status != "paid": return json_error("Đơn chưa được thanh toán.", 409)
     if legacy and live_order(order):
@@ -1385,12 +1356,7 @@ def reconcile(order, payment, notice=None):
         db.session.add(payment)
     payment.bank_reference = info.transactions[0].reference
     payment.verified_at = utcnow()
-    if order.channel == "payos_test":
-        order.payment_status, order.status = "paid", "completed"
-        if notice:
-            order.channel = "payos_test_webhook"
-    else:
-        order.payment_status, order.status = "paid", "processing"
+    order.payment_status, order.status = "paid", "processing"
     record_event("purchase", user_id=order.user_id, order_id=order.id, region=order.region,
                  device_type=order.device_type, utm_source=order.utm_source, utm_medium=order.utm_medium,
                  utm_campaign=order.utm_campaign, article_id=order.article_id)
