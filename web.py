@@ -55,6 +55,9 @@ def storefront(path):
         if path.startswith(("src/", "assets/")):
             abort(404)
         path = "index.html"
+    # Windows may register .mjs as text/plain, which browsers reject for modules.
+    if path.endswith(".mjs"):
+        return send_from_directory(dist, path, mimetype="text/javascript")
     return send_from_directory(dist, path)
 
 

@@ -1,4 +1,6 @@
 """Read-only analytics for Kiệt's MySQL views. All dates are UTC."""
+import os
+
 from flask import jsonify, request
 
 
@@ -6,6 +8,8 @@ def commerce_dashboard(con, filters, detail=False):
     start, end, category, channel = filters
     args = [start, end]
     conditions = ["DATE(ordered_at) BETWEEN ? AND ?"]
+    if os.getenv("REPORT_DEMO") == "1":
+        conditions.append("NOT EXISTS (SELECT 1 FROM kiet_demo_order_cases c WHERE c.order_id=o.order_id AND c.archived_at IS NOT NULL)")
     if channel != "all":
         conditions.append("COALESCE(NULLIF(channel,''),utm_source)=?")
         args.append(channel)
@@ -45,6 +49,8 @@ def commerce_dashboard(con, filters, detail=False):
     line_args = [category] if line_filter else []
     event_args = [start, end]
     event_filter = ""
+    if os.getenv("REPORT_DEMO") == "1":
+        event_filter += " AND NOT EXISTS (SELECT 1 FROM kiet_demo_order_cases c WHERE c.order_id=e.order_id AND c.archived_at IS NOT NULL)"
     if channel != "all":
         event_filter += " AND e.utm_source=?"
         event_args.append(channel)

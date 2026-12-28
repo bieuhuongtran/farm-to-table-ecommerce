@@ -757,3 +757,9 @@ img { display: block; max-width: 100%; }
 .management summary { cursor:pointer;color:var(--green);font-weight:600 }
 .management details input { width:155px;display:block;font:inherit;padding:7px;border:1px solid #bccdbf;border-radius:8px;margin:6px 0 }
 .management [data-stock] tr:has(details[open]) { background:#f5f9f3 }
+
+.order-request { margin-top: 1rem; color: #24553c; }
+.order-request summary { cursor: pointer; font-weight: 600; padding: .65rem 0; }
+.order-request textarea { display: block; width: 100%; margin-top: .5rem; padding: .8rem; border: 1px solid #afc5b5; border-radius: 10px; font: inherit; resize: vertical; }
+.order-request p, .ops-request small { font-size: .9rem; overflow-wrap: anywhere; }
+.ops-request { margin: .6rem 0; padding: .6rem; background: #f4f7ed; }

@@ -50,7 +50,70 @@ def exercise():
         assert CommerceEvent.query.filter_by(event_name="purchase").count() == 1
         db.session.remove()
         db.engine.dispose()
+    exercise_cancellations(client, post, product_id, details, order["id"])
     exercise_bank(client, post, product_id, details)
+
+
+def exercise_cancellations(client, post, pid, details, paid_id):
+    from datetime import timedelta
+    from types import SimpleNamespace
+    from app import app, db, Product, Order, User, Voucher, utcnow
+
+    def cancel(oid, expected):
+        response = client.patch(f"/api/orders/{oid}/status", json={"status": "cancelled"})
+        assert response.status_code == expected, (response.status_code, response.json)
+
+    with app.app_context():
+        User.query.filter_by(email="checkout@example.invalid").one().role = "staff"
+        db.session.commit()
+    cancel(paid_id, 409)
+    with app.app_context():
+        assert db.session.get(Order, paid_id).status == "processing"
+        product = db.session.get(Product, pid)
+        assert product.stock_quantity == 0
+        product.stock_quantity = 1
+        db.session.add(Voucher(code="ONCE", discount_type="fixed", discount_value=500, usage_limit=1))
+        db.session.commit()
+
+    for case in ("manual", "no_link", "EXPIRED", "CANCELLED"):
+        mode = "sandbox" if case == "manual" else "payos"
+        with patch("app.PAYMENT_MODE", mode), patch("app.bank_client") as bank, \
+                patch.dict(os.environ, PUBLIC_BASE_URL="https://example.invalid"):
+            post("cart/items", 201, product_id=pid, quantity=1)
+            oid = post("orders", 201, voucher_code="ONCE", expected_total=65000, **details)["order"]["id"]
+            with app.app_context():
+                assert Voucher.query.filter_by(code="ONCE").one().used_count == 1
+                assert db.session.get(Product, pid).stock_quantity == 0
+            if case == "manual":
+                ref = post("payments/sandbox/session", 200, order_id=oid)["reference"]
+                cancel(oid, 200)
+                cancel(oid, 409)
+                post("payments/sandbox/confirm", 404, reference=ref, outcome="success")
+            else:
+                if case == "no_link":
+                    with app.app_context():
+                        db.session.get(Order, oid).ordered_at = utcnow() - timedelta(minutes=11)
+                        db.session.commit()
+                else:
+                    api = bank.return_value.payment_requests
+                    code = int(oid[3:], 16)
+                    api.create.return_value = SimpleNamespace(amount=65000, order_code=code, currency="VND",
+                        payment_link_id=oid, qr_code="TEST", checkout_url="https://pay.payos.vn/test")
+                    post("payments/payos/session", 200, order_id=oid)
+                    cancel(oid, 409)
+                    api.get.return_value = SimpleNamespace(id=oid, order_code=code, amount=65000,
+                        status=case, amount_paid=0, transactions=[])
+                assert post("payments/payos/check", 200, order_id=oid)["status"] in ("EXPIRED", "CANCELLED")
+                post("payments/payos/check", 409, order_id=oid)
+            with app.app_context():
+                order = db.session.get(Order, oid)
+                assert order.status == "cancelled" and order.payment_reference is None
+                assert db.session.get(Product, pid).stock_quantity == 1
+                assert Voucher.query.filter_by(code="ONCE").one().used_count == 0
+
+    with app.app_context():
+        User.query.filter_by(email="checkout@example.invalid").one().role = "customer"
+        db.session.commit()
 
 
 def exercise_bank(client, post, product_id, details):

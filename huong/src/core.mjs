@@ -60,3 +60,9 @@ export function escapeHtml(value = "") {
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[character]);
 }
+
+export function productCheckoutLabel(product, cartItems = []) {
+  if (!product?.is_active || !(product.stock_quantity > 0) || cartItems.length) return "";
+  if (product.demo) return "Đặt thử với QR";
+  return product.payos ? "Mua ngay với VietQR" : "";
+}

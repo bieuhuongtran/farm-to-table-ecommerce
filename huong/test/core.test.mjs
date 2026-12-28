@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BROWSER_EVENTS, deviceType, escapeHtml, eventPayload, filterProducts, formatVnd, normalizePath, readAttribution, traceStatusLabel } from "../src/core.mjs";
+import { productCheckoutLabel, BROWSER_EVENTS, deviceType, escapeHtml, eventPayload, filterProducts, formatVnd, normalizePath, readAttribution, traceStatusLabel } from "../src/core.mjs";
 
 test("browser tracking permits only events accepted from a browser", () => {
   assert.deepEqual([...BROWSER_EVENTS].sort(), ["add_to_cart", "click_share", "page_view", "product_view"].sort());
@@ -64,4 +64,14 @@ test("each sourced OCOP reference has a local photo and credits", () => {
     const bytes = readFileSync(new URL("../assets/commons/"+byId[id]+".jpg",import.meta.url));
     assert.equal(bytes.readUInt16BE(0),0xffd8);
   }
+});
+
+test("product checkout distinguishes trial QR and approved VietQR without bypassing an existing cart", () => {
+  const product = { is_active: true, stock_quantity: 1, payos: true };
+  assert.equal(productCheckoutLabel(product), "Mua ngay với VietQR");
+  assert.equal(productCheckoutLabel({ ...product, demo: true }), "Đặt thử với QR");
+  assert.equal(productCheckoutLabel({ ...product, payos: false }), "");
+  assert.equal(productCheckoutLabel({ ...product, is_active: false }), "");
+  assert.equal(productCheckoutLabel({ ...product, stock_quantity: 0 }), "");
+  assert.equal(productCheckoutLabel(product, [{ product }]), "");
 });

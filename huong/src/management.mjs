@@ -4,6 +4,17 @@ import { escapeHtml as e, formatVnd as money } from "./core.mjs";
 const stages = { pending_payment:"Chờ xác nhận", payment_failed:"Thanh toán lỗi",
   processing:"Đóng gói", shipping:"Đang giao", completed:"Hoàn tất", cancelled:"Đã hủy" };
 
+function serviceActions(o) {
+  const request = o.service;
+  const btn = (action,label) => `<button class="ops-button" data-case="${action}" data-order="${e(o.id)}">${label}</button>`;
+  const states = {pending:"Chờ duyệt", rejected:"Đã từ chối", refund_due:"Đã duyệt · Chờ hoàn tiền thủ công", cancelled:"Đã hủy"};
+  const review = request ? `<div class="ops-request"><b>${request.kind==="refund"?"Hoàn tiền":"Hủy đơn"}</b>
+    <small>${e(request.reason)}</small><small>${e(states[request.state])}</small>
+    ${request.state==="pending" ? btn("approve","Duyệt")+btn("reject","Từ chối") : ""}</div>` : "";
+  return review + (o.archived ? btn("restore","Khôi phục") :
+    o.status==="shipping" || ["pending","refund_due"].includes(request?.state) ? "" : btn("archive","Xóa đơn"));
+}
+
 function orderRow(o) {
   const sample=!o.live;
   const bank = o.provider === "payos";
@@ -18,7 +29,7 @@ function orderRow(o) {
     <td>${money(o.total)}<small>Phí giao ${money(o.fee)}</small></td>
     <td><b>${bank ? (sample ? "payOS · kiểm thử" : "payOS") : "Đặt thử"}</b><small>${payment}</small>
       ${o.live && o.payment!=="paid" && o.status!=="cancelled"?`<button data-reconcile="${e(o.id)}">Đối soát payOS</button>`:""}</td>
-    <td><span class="ops-tag">${e(stages[o.status] || o.status)}</span>${action}</td></tr>`;
+    <td><span class="ops-tag">${e(stages[o.status] || o.status)}</span>${action}${serviceActions(o)}</td></tr>`;
 }
 
 export function mountManagement(root, csrf, refreshCatalog) {
@@ -35,6 +46,7 @@ export function mountManagement(root, csrf, refreshCatalog) {
       </details>
       <div class="ops-tools"><input type="search" aria-label="Tìm mã đơn" placeholder="Tìm mã đơn">
       <select aria-label="Lọc đơn hàng"><option value="">Tất cả đơn</option>
+      <option value="requests">Yêu cầu hủy / hoàn tiền</option><option value="archived">Đã xóa</option>
       <option value="processing">Đóng gói</option><option value="shipping">Đang giao</option>
       <option value="completed">Hoàn tất</option><option value="cancelled">Đã hủy</option>
       <option value="payos">payOS</option><option value="live">Đơn thanh toán thật</option><option value="paid">Đã xác nhận</option>
@@ -174,6 +186,22 @@ export function mountManagement(root, csrf, refreshCatalog) {
     } catch(err) { panel.querySelector("small").textContent=err.message; button.disabled=false; }
   };
   find("[data-orders]").onclick=async event=>{
+    const choice=event.target.closest("[data-case]");
+    if(choice) {
+      const {order,case:action}=choice.dataset;
+      const ask={archive:"Xóa khỏi báo cáo hiện hành? Có thể khôi phục trong mục Đã xóa. Không hủy giao dịch.",
+        restore:"Khôi phục đơn và tính lại báo cáo?",approve:"Duyệt yêu cầu? Nếu đơn đã trả tiền, bạn cần hoàn tiền thủ công.",
+        reject:"Từ chối yêu cầu của khách?"};
+      if(!window.confirm(order+" · "+ask[action])) return;
+      choice.disabled=true;
+      try {
+        await api.request("/api/management/orders/"+encodeURIComponent(order)+"/action", {
+          method:"POST",csrfToken:csrf,body:{action}
+        });
+        await load();
+      } catch(err) {message.textContent=err.message;choice.disabled=false;}
+      return;
+    }
     const contact=event.target.closest("[data-contact]");
     if(contact) {
       const out=contact.nextElementSibling;
