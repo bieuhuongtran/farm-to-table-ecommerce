@@ -6,7 +6,7 @@
 
 1. Hương đo trước khi sửa. Kiệt chuẩn bị API và MySQL thử nghiệm riêng. Khoa chốt danh sách SKU và số liệu dashboard cùng thời điểm.
 2. Làm nhóm P0 trước, sau đó P1 và P2. Người phụ trách cập nhật ô việc, gắn PR và bằng chứng đã ẩn dữ liệu cá nhân. Nhờ một thành viên khác kiểm tra lại.
-3. Chỉ dùng dữ liệu thử ở môi trường riêng. Giữ 87 SKU mẫu ở chế độ đặt thử. Không chuyển tiền, tạo vận đơn, chạy kiểm thử tải trên Render hoặc dùng dịch vụ tính phí.
+3. Chỉ dùng dữ liệu thử ở môi trường riêng. 87 SKU trên Render đã bật payOS thật. Kiểm thử trên MySQL cục bộ với payOS và GHN giả lập. Không chuyển tiền, tạo vận đơn, chạy kiểm thử tải trên Render hoặc dùng dịch vụ tính phí.
 
 ### Điểm xuất phát
 
@@ -34,7 +34,7 @@ Giao diện đã có yêu thích lưu trên trình duyệt, tìm kiếm không d
 - [ ] **07 · Hương** Thêm trạng thái đang tải, rỗng, lỗi và thử lại. Giữ dữ liệu biểu mẫu khi mất mạng. Chuyển trang không giật, tôn trọng tùy chọn giảm chuyển động.
 - [ ] **08 · Khoa** Đo thời gian tải `khoa/static/dashboard.js` và `huong/src/management.mjs`. Đổi liên tục bộ lọc, kiểm tra ít nhất 5 biểu đồ, khoảng ngày trống và đối chiếu tổng với đơn nguồn. Kết quả cũ không ghi đè bộ lọc mới.
 - [ ] **09 · Hương** So kết quả có dấu và không dấu, gồm đ/d. Bổ sung gợi ý dùng được bằng bàn phím, kết hợp bộ lọc và xóa tìm kiếm. Thử gõ nhanh và không có kết quả.
-- [ ] **10 · Khoa** Giải mã toàn bộ 87 QR mẫu, so URL HTTPS, SKU, trang đích và tồn kho với danh mục. Lưu danh sách mã lỗi. Quét đại diện bằng điện thoại và thử SKU không tồn tại.
+- [ ] **10 · Khoa** Giải mã toàn bộ 87 QR sản phẩm, so URL HTTPS, SKU, trang đích và tồn kho với danh mục. Lưu danh sách mã lỗi. Quét đại diện bằng điện thoại và thử SKU không tồn tại.
 - [ ] **13 · Kiệt** Trên máy cục bộ, thử lần lượt 1, 5 và 10 phiên đồng thời, mỗi mức 2 phút. Ghi p95, số lỗi, đơn trùng, chênh tồn. Tách lỗi nghiệp vụ dự kiến khỏi lỗi máy chủ. Dừng nếu có yêu cầu đi ra dịch vụ thật.
 - [ ] **14 · Khoa + Kiệt** Theo dõi lỗi 5xx, API chậm và sức khỏe dịch vụ. Thử cảnh báo bằng lỗi giả lập cục bộ. Ghi người tiếp nhận và cách xử lý. Nhật ký không chứa khóa, thông tin ngân hàng hoặc dữ liệu khách.
 

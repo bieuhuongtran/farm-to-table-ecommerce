@@ -1,6 +1,6 @@
 **[Kế hoạch tối ưu và kiểm thử — phân công, checklist và phiếu nghiệm thu](docs/KE-HOACH-TOI-UU.md)**
 
-**[Hướng dẫn truy cập, tài khoản và danh sách việc cần làm](docs/HUONG-DAN-HE-THONG.md)**
+**[Hướng dẫn truy cập, thanh toán VietQR, quản lý đơn và yêu cầu hủy/hoàn tiền](docs/HUONG-DAN-HE-THONG.md)**
 
 [Bàn giao tích hợp và kiểm thử](docs/TEAM_HANDOFF.md) · [Tra cứu OCOP công khai](https://ngdangkhoa0605-web.github.io/farm-trace/)
 
@@ -8,6 +8,10 @@
 
 **Môn học:** Thương mại điện tử (ECOM430984)
 **Định hướng đề tài:** Nền tảng B2C Smart Retail tích hợp truy xuất nguồn gốc bằng QR Code.
+
+> **Website đang hoạt động** · [Cửa hàng](https://mua-lanh-khoa.onrender.com/) · [Quản lý](https://mua-lanh-khoa.onrender.com/quan-ly) · [Dashboard](https://mua-lanh-khoa.onrender.com/khoa/#analytics)
+>
+> 87 sản phẩm OCOP đã bật payOS thật. Xem [hướng dẫn vận hành](docs/HUONG-DAN-HE-THONG.md) trước khi thử đặt hàng. Các mục dưới đây mô tả phạm vi và kế hoạch ban đầu của nhóm.
 
 ## 1. Phát biểu bài toán
 
@@ -94,4 +98,4 @@ Phân công chi tiết, trách nhiệm phối hợp, kế hoạch triển khai, 
 
 ## 12. Module truy xuất và phân tích của Khoa
 
-Module truy xuất và phân tích của Khoa nằm tại [khoa/README.md](khoa/README.md). Module mặc định cấu hình MySQL/InnoDB và nạp 5 bản ghi OCOP công khai có dẫn nguồn; không tự sinh đơn hàng, lô, nhật ký hay event lịch sử. Schema dùng tiền tố `khoa_`; server MySQL thật chưa kết nối do thông tin máy chủ chưa được cung cấp. Xem giới hạn và checklist tích hợp trong tài liệu module.
+Module [khoa](khoa/README.md) dùng MySQL trên Filess và danh mục 87 sản phẩm OCOP có nguồn. Dashboard đọc dữ liệu thương mại qua các view của backend và loại đơn đã lưu trữ khỏi báo cáo. Xem [cấu hình triển khai](docs/DEPLOY.md).

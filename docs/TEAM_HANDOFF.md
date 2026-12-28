@@ -1,5 +1,7 @@
 # Bàn giao tích hợp nhóm
 
+Xem [hướng dẫn truy cập và vận hành](HUONG-DAN-HE-THONG.md) cho bản Render hiện hành. Các lệnh chạy riêng từng module bên dưới dành cho phát triển cục bộ.
+
 ## Tra cứu bằng điện thoại
 
 [Trang tra cứu](https://ngdangkhoa0605-web.github.io/farm-trace/) chạy trên GitHub Pages từ [repo công khai](https://github.com/ngdangkhoa0605-web/farm-trace). Quét [QR danh mục](../khoa/evidence/catalog-qr.png) hoặc mở từng sản phẩm và chọn tải QR. Đã kiểm tra HTTP và giải mã bằng phần mềm cho trang chính và 87 trang sản phẩm. Cần giữ nguyên tài khoản, tên repo, đường dẫn và cấu hình Pages để tem cũ tiếp tục hoạt động.
@@ -19,9 +21,10 @@ Cấu hình hai tệp .env theo mẫu của từng module. Dùng cùng database,
 ## Thay đổi và đầu vào kinh doanh
 
 - Kiệt nhận `utm_medium` trong sự kiện, đơn, view và giao dịch. Dùng `PUT /api/products/{id}/image` với image_url và image_source HTTPS. Dùng `PUT /api/products/{id}/flash-sale` với price, starts_at, ends_at có múi giờ. Mỗi sản phẩm có một khoảng ưu đãi. Cả hai thao tác cần quyền quản trị hoặc nhân viên và CSRF.
-- Hương đọc danh sách voucher, Flash Sale, ảnh và phí. `SHIPPING_RATES_JSON` là đối tượng ánh xạ khu vực sang phí nguyên VND theo biểu phí được duyệt. Mặc định rỗng, checkout không tự áp phí. Backend khóa giỏ, tính lại tổng gồm phí, từ chối sai lệch và lưu đơn giá đã giảm.
+- Hương đọc danh sách voucher, Flash Sale, ảnh và phí. `SHIPPING_RATES_JSON` là đối tượng ánh xạ khu vực sang phí nguyên VND theo biểu phí được duyệt. Khi chạy qua `web.py`, danh mục OCOP áp dụng ba mức phí theo khu vực và tốc độ giao. Backend khóa giỏ, tính lại tổng gồm phí, từ chối sai lệch và lưu đơn giá đã giảm.
 - Sandbox nội bộ khóa đơn khi mở và xác nhận phiên, vô hiệu hóa phiên hủy hoặc thất bại, cho phép mở lại sau thất bại và từ chối xác nhận đơn đã trả tiền. Cần cấu hình riêng để tích hợp cổng ngoài.
-- Chưa có SKU, giá bán, tồn kho, ảnh được phép sử dụng, chính sách khuyến mãi, biểu phí, hồ sơ lô, nhật ký, khóa Google Maps hoặc tài khoản cổng Sandbox. Vì vậy chưa kiểm chứng thanh toán xuyên suốt, đối soát giao dịch thực, quét tem lô thật hoặc dịch vụ ngoài. Không thêm bản ghi thay thế.
+- 87 SKU OCOP trên Render đã được chủ dự án duyệt cho payOS. Hồ sơ lô, nhật ký canh tác và quyền sử dụng hình ảnh cần xác nhận riêng. Phân biệt tem mở trang sản phẩm với VietQR theo đơn.
+- Khách gửi yêu cầu hủy hoặc hoàn ở `/don-hang`. Quản lý xử lý ở `/quan-ly`. Phê duyệt hoàn tiền không chuyển tiền. Xóa đơn trên giao diện là lưu trữ có thể khôi phục.
 
 ## Kiểm thử
 
