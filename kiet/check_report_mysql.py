@@ -13,6 +13,26 @@ from werkzeug.wrappers import Response
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
+def check_qr(encoded, expected):
+    if "--scan" not in sys.argv:
+        return
+    import base64
+    import re
+    import zxingcpp
+    from PIL import Image, ImageDraw
+
+    # Rasterize the square modules emitted by qrcode's SvgPathImage.
+    svg = base64.b64decode(encoded, validate=True).decode()
+    size = round(float(re.search(r'width="([.0-9]+)mm', svg)[1]) * 10)
+    image = Image.new("L", (size, size), 255)
+    draw = ImageDraw.Draw(image)
+    for rect in re.findall(r"M([.0-9]+),([.0-9]+)H([.0-9]+)V([.0-9]+)", svg):
+        x, y, right, bottom = [round(float(v) * 10) for v in rect]
+        draw.rectangle((x, y, right - 1, bottom - 1), fill=0)
+    result = zxingcpp.read_barcode(image)
+    assert result and result.text == expected, "Unexpected payment QR contents"
+
+
 def exercise():
     from web import application, commerce
     client = Client(application, Response)
@@ -40,6 +60,7 @@ def exercise():
     assert qr.status_code == 200 and qr.mimetype == "image/svg+xml"
     qr.close()
     call("/api/demo/guest", {})
+    call("/api/cart/items", {"product_id": product["id"], "quantity": 1}, 403)
     headers["X-CSRF-Token"] = call("/api/auth/me")["csrf_token"]
     call("/api/payments/payos/session", {}, 503)
     call("/api/payments/payos/webhook", {}, 503)
@@ -67,6 +88,7 @@ def exercise():
     for outcome in ["failed","success"]:
         payment = call("/api/payments/sandbox/session", {"order_id":oid})
         assert payment["demo_qr"] and payment["amount"] == order["total"]
+        check_qr(payment["demo_qr"], f"MUA LANH DEMO | {oid} | {order['total']} VND | KHONG CHUYEN TIEN")
         data = dict(reference=payment["reference"], outcome=outcome)
         result = call("/api/payments/sandbox/confirm", data)["order"]
         assert result["payment_status"] == ("paid" if outcome=="success" else "failed")
@@ -164,11 +186,13 @@ def exercise():
         link.amount,link.currency=test["total"],"VND"
         link.order_code=int(test["id"][3:],16)
         link.checkout_url="https://pay.payos.vn/mock"
-        link.qr_code, link.payment_link_id="mock","test"
+        link.qr_code, link.payment_link_id="SCAN ONLY | NO PAYMENT | " + "0123456789" * 12, "test"
         req={"order_id":test["id"]}
         call("/api/payments/sandbox/session",req,409)
         for _ in range(2):
-            assert call("/api/payments/payos/session",req)["qr"]
+            qr = call("/api/payments/payos/session",req)["qr"]
+            assert qr
+            check_qr(qr, link.qr_code)
         bank.return_value.payment_requests.create.assert_called_once()
         assert bank.return_value.payment_requests.create.call_args.args[0].expired_at
         client,headers=operator,operator_headers
