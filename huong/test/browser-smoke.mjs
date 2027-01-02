@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const baseUrl = process.env.FRONTEND_URL || "http://127.0.0.1:4173";
 const chromePath = process.env.CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
-const evidenceDir = path.resolve("evidence/screenshots");
+const evidenceDir = path.resolve(process.env.BROWSER_EVIDENCE_DIR || "evidence/screenshots");
 const results = [];
 const chromeProfile = await mkdtemp(path.join(os.tmpdir(), "huong-chrome-"));
 let chrome;
@@ -110,12 +110,12 @@ async function viewport(width, height, screenshotName) {
     width, height, deviceScaleFactor: 1, mobile: width <= 500, screenWidth: width, screenHeight: height,
   });
   await cdp.navigate(`${baseUrl}/`);
-  const metrics = await cdp.evaluate(`({inner: innerWidth, document: document.documentElement.scrollWidth, title: document.title, h1: document.querySelector('h1')?.innerText || '', state: document.querySelector('.home-products')?.innerText || '', heroImageLoaded: (document.querySelector('.hero-photo img')?.naturalWidth || 0) > 0})`);
+  const metrics = await cdp.evaluate(`({inner: innerWidth, document: document.documentElement.scrollWidth, title: document.title, h1: document.querySelector('h1')?.innerText || '', state: document.querySelector('.home-products')?.innerText || '', heroImageLoaded: (document.querySelector('.market-hero > img')?.naturalWidth || 0) > 0})`);
   await cdp.screenshot(screenshotName);
   assert.equal(metrics.inner, width, `viewport width should be ${width}`);
   assert.ok(metrics.document <= width + 1, `horizontal overflow: document is ${metrics.document}px at ${width}px`);
-  assert.ok(metrics.h1.includes("Từ mùa đất"), `home heading missing: ${metrics.h1}`);
-  assert.ok(metrics.state.includes("Chưa có sản phẩm"), `expected live empty catalog state, got: ${metrics.state}`);
+  assert.ok(metrics.h1.includes("Đặc sản Sơn La"), `home heading missing: ${metrics.h1}`);
+  assert.ok(metrics.state.includes("Tham khảo OCOP Sơn La"), `expected source-backed OCOP reference state, got: ${metrics.state}`);
   assert.equal(metrics.heroImageLoaded, true, "local hero image should load in Chrome");
   return metrics;
 }
@@ -155,15 +155,26 @@ try {
   await cdp.send("Network.enable");
 
   const viewports = [
+    [1366, 768, "01-home-desktop.png"],
+    [390, 844, "02-home-mobile.png"],
+    [320, 568, "home-320x568.png"],
     [375, 812, "home-375x812.png"],
-    [390, 844, "home-390x844.png"],
+    [430, 932, "home-430x932.png"],
     [768, 1024, "home-768x1024.png"],
-    [1366, 768, "home-1366x768.png"],
+    [1024, 768, "home-1024x768.png"],
+    [1440, 900, "home-1440x900.png"],
     [1920, 1080, "home-1920x1080.png"],
   ];
   for (const [width, height, file] of viewports) {
-    await testCase(`responsive home ${width}x${height}`, `renders without horizontal overflow and shows API empty state; screenshot ${file}`, () => viewport(width, height, file));
+    await testCase(`responsive home ${width}x${height}`, `renders without horizontal overflow and shows source-backed OCOP references; screenshot ${file}`, () => viewport(width, height, file));
   }
+
+  await testCase("local Vietnamese fonts", "Lora and Be Vietnam Pro load from local WOFF2 assets with Vietnamese glyphs", async () => {
+    const result=await cdp.evaluate(`(async()=>{await document.fonts.ready;return {heading:document.fonts.check('600 28px Lora','Mùa Lành'),body:document.fonts.check('400 16px "Be Vietnam Pro"','Truy xuất nguồn gốc'),files:[...document.fonts].filter(face=>face.status==='loaded').map(face=>face.family)}})()`);
+    assert.equal(result.heading,true);
+    assert.equal(result.body,true);
+    return result;
+  });
 
   await testCase("SEO canonical and sitemap", "canonical resolves to local origin and sitemap/robots include the configured host", async () => {
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false, screenWidth: 1366, screenHeight: 768 });
@@ -192,7 +203,7 @@ try {
   await testCase("mobile menu opens", "mobile navigation becomes visible after menu button click", async () => {
     const value = await cdp.evaluate(`(() => { const button = document.querySelector('[data-action="menu"]'); const menu = document.querySelector('.mobile-nav'); button?.click(); return !!button && !!menu && menu.hidden === false; })()`);
     assert.equal(value, true);
-    await cdp.screenshot("mobile-menu-390x844.png");
+    await cdp.screenshot("29-mobile-menu.png");
     return "visible";
   });
 
@@ -206,7 +217,33 @@ try {
     assert.equal(details.empty, true);
     return details;
   });
-  await cdp.screenshot("catalog-empty-1366x768.png");
+  await cdp.screenshot("06-search-filter.png");
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true, screenWidth: 390, screenHeight: 844 });
+  await cdp.navigate(`${baseUrl}/san-pham`);
+  await testCase("mobile catalog filters", "search, category and price controls fit the mobile viewport", async () => {
+    const result = await cdp.evaluate(`({inner:innerWidth,document:document.documentElement.scrollWidth,toolbar:document.querySelector('.catalog-toolbar')?.getBoundingClientRect().width,search:!!document.querySelector('.catalog-toolbar input[name="q"]'),min:!!document.querySelector('.catalog-toolbar input[name="min_price"]'),max:!!document.querySelector('.catalog-toolbar input[name="max_price"]')})`);
+    assert.ok(result.document <= result.inner + 1);
+    assert.equal(result.search && result.min && result.max, true);
+    return result;
+  });
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false, screenWidth: 1366, screenHeight: 768 });
+  await cdp.navigate(`${baseUrl}/san-pham`);
+  await cdp.screenshot("03-catalog.png");
+
+  await cdp.navigate(`${baseUrl}/san-pham/OCOP-SL-0035`);
+  await cdp.waitFor("!!document.querySelector('.record-detail h1')", "source-backed product detail");
+  await testCase("OCOP product detail and QR", "renders a source-backed Khoa product and its public product QR", async () => {
+    const result=await cdp.evaluate(`({name:document.querySelector('.record-detail h1')?.innerText||'',qr:document.querySelector('.product-qr img')?.getAttribute('src')||''})`);
+    assert.ok(result.name.length>0);
+    const response=await fetch(`${baseUrl}${result.qr}`);
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('content-type')||'',/image\/svg\+xml/);
+    return result;
+  });
+  await cdp.screenshot("04-product-detail.png");
+  await cdp.evaluate("const qr=document.querySelector('.product-qr'); qr.open=true; qr.scrollIntoView({block:'center'})");
+  await delay(120);
+  await cdp.screenshot("05-product-qr.png");
 
   await cdp.navigate(`${baseUrl}/gio-hang`);
   await testCase("guest cart state", "requires sign-in because commerce API stores carts per account", async () => {
@@ -214,7 +251,7 @@ try {
     assert.ok(text.includes("Cần đăng nhập để mở giỏ hàng"));
     return "sign-in prompt displayed";
   });
-  await cdp.screenshot("cart-guest-1366x768.png");
+  await cdp.screenshot("09-cart.png");
 
   await cdp.navigate(`${baseUrl}/thanh-toan`);
   await testCase("guest checkout guard", "does not create an order without authenticated cart", async () => {
@@ -222,6 +259,17 @@ try {
     assert.ok(text.includes("Cần đăng nhập để tiếp tục"));
     return "checkout guarded by auth";
   });
+  await cdp.screenshot("10-checkout.png");
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true, screenWidth: 390, screenHeight: 844 });
+  await cdp.navigate(`${baseUrl}/thanh-toan`);
+  await cdp.screenshot("30-responsive-checkout.png");
+  await testCase("mobile checkout layout", "checkout guard remains readable without horizontal page overflow", async () => {
+    const result = await cdp.evaluate(`({inner:innerWidth,document:document.documentElement.scrollWidth,guard:document.querySelector('.empty-state')?.innerText||''})`);
+    assert.ok(result.document <= result.inner + 1);
+    assert.ok(result.guard.includes("Cần đăng nhập"));
+    return result;
+  });
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false, screenWidth: 1366, screenHeight: 768 });
 
   await cdp.navigate(`${baseUrl}/dang-nhap`);
   await testCase("login form", "email/password fields and browser required validation are present", async () => {
@@ -229,7 +277,7 @@ try {
     assert.deepEqual(result, { form: true, email: true, password: true, valid: false });
     return result;
   });
-  await cdp.screenshot("login-1366x768.png");
+  await cdp.screenshot("07-login.png");
 
   await cdp.navigate(`${baseUrl}/dang-ky`);
   await testCase("registration form", "required name/email/password and minimum length are present", async () => {
@@ -237,7 +285,14 @@ try {
     assert.deepEqual(result, { form: true, inputs: 3, minlength: 8 });
     return result;
   });
-  await cdp.screenshot("register-1366x768.png");
+  await cdp.screenshot("08-register.png");
+
+  await cdp.navigate(`${baseUrl}/tai-khoan`);
+  await testCase("profile access guard", "does not expose a profile without an authenticated session", async () => {
+    const text=await cdp.evaluate("document.body.innerText");
+    assert.ok(text.includes("Chưa đăng nhập"));
+    return "account route requires the current authenticated session";
+  });
 
   await cdp.navigate(`${baseUrl}/blog`);
   await testCase("SEO blog listing", "renders three editorial articles", async () => {
@@ -251,7 +306,7 @@ try {
     assert.ok(result.every((image) => image.alt && image.loading === "lazy" && image.path.startsWith("/assets/images/") && image.naturalWidth > 0));
     return result;
   });
-  await cdp.screenshot("blog-1366x768.png");
+  await cdp.screenshot("17-blog.png");
   await cdp.navigate(`${baseUrl}/blog/chon-nong-san-theo-mua`);
   await testCase("SEO blog article", "renders article body, metadata and share control", async () => {
     const result = await cdp.evaluate(`({heading: document.querySelector('.article-header h1')?.innerText || '', paragraphs: document.querySelectorAll('.article-body p').length, share: !!document.querySelector('[data-action="share"]'), description: document.querySelector('meta[name="description"]')?.content || '', canonical: document.querySelector('link[rel="canonical"]')?.href || ''})`);
@@ -262,7 +317,7 @@ try {
     assert.equal(result.canonical, `${baseUrl}/blog/chon-nong-san-theo-mua`);
     return result;
   });
-  await cdp.screenshot("blog-article-1366x768.png");
+  await cdp.screenshot("18-blog-detail.png");
 
   await cdp.navigate(`${baseUrl}/uu-dai`);
   await testCase("promotion landing", "does not show unconfigured sale prices or a fake countdown", async () => {
@@ -271,7 +326,7 @@ try {
     assert.equal(await cdp.evaluate("document.querySelectorAll('.countdown').length"), 0);
     return "empty campaign state displayed";
   });
-  await cdp.screenshot("promotion-1366x768.png");
+  await cdp.screenshot("19-flash-sale.png");
 
   await cdp.navigate(`${baseUrl}/trace/TEST-NO-SUCH-BATCH`);
   await testCase("QR trace unknown batch", "shows empty/unverified state for an ID absent from Khoa API", async () => {
@@ -281,6 +336,19 @@ try {
     return `frontend empty state; QR endpoint HTTP ${response.status}`;
   });
   await cdp.screenshot("trace-unknown-batch-1366x768.png");
+
+  await cdp.navigate(`${baseUrl}/truy-xuat`);
+  await testCase("trace camera permission is opt-in", "camera starts only after a user action and manual lookup remains available", async () => {
+    const result = await cdp.evaluate(`({scan:!!document.querySelector('[data-action="scan-qr"]'), manual:!!document.querySelector('form[data-form="trace"]'), scannerHidden:document.querySelector('.qr-scanner')?.hidden, cameraIdle:document.querySelector('[data-qr-video]')?.srcObject===null})`);
+    assert.equal(result.scan, true);
+    assert.equal(result.manual, true);
+    assert.equal(result.scannerHidden, true);
+    assert.equal(result.cameraIdle, true);
+    return result;
+  });
+  await cdp.navigate(`${baseUrl}/truy-xuat/OCOP-SL-0035`);
+  await cdp.waitFor("!!document.querySelector('.record-detail h1')", "source-backed trace product");
+  await cdp.screenshot("15-traceability.png");
 
   await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*api/products*", requestStage: "Request" }] });
   const paused = cdp.once("Fetch.requestPaused");

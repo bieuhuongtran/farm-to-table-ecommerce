@@ -28,6 +28,8 @@ test("catalog filtering searches case-insensitively and applies stock, category 
   ];
   assert.deepEqual(filterProducts(products, { query: "ONG", category: "Mật ong", inStock: true, sort: "price-asc" }).map((item) => item.id), [1]);
   assert.deepEqual(filterProducts(products, { sort: "price-desc" }).map((item) => item.id), [1, 2, 3]);
+  assert.deepEqual(filterProducts(products, { minPrice: 80000, maxPrice: 100000 }).map((item) => item.id), [2]);
+  assert.deepEqual(filterProducts(products, { minPrice: 70000, maxPrice: 90000 }).map((item) => item.id), [2, 3]);
   assert.equal(filterProducts(products, { query: "không có" }).length, 0);
 });
 

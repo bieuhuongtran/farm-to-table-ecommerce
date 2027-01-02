@@ -1,0 +1,327 @@
+{
+  "generatedAt": "2027-01-02T14:53:15.646Z",
+  "baseUrl": "http://127.0.0.1:4173",
+  "chromePath": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "results": [
+    {
+      "name": "responsive home 1366x768",
+      "expected": "renders without horizontal overflow and shows source-backed OCOP references; screenshot 01-home-desktop.png",
+      "actual": {
+        "inner": 1366,
+        "document": 1351,
+        "title": "Nông sản theo mùa — Mùa Lành",
+        "h1": "Đặc sản Sơn La",
+        "state": "GỢI Ý TỪ DANH MỤC\nTham khảo OCOP Sơn La\n\nCác sản phẩm này chưa mở bán.\n\nXem toàn bộ\nẢnh minh họa\nTrà & cà phê\nAraTay Coffee\n\nHTX AraTay Coffee\n\nXem nguồn\nẢnh minh họa\nSữa & nước uống\nBộ sản phẩm sữa chua nguyên kem Amifarm Mộc Châu bao gồm các sản phẩm: Sữa chua nguyên kem, Sữa chua nếp cẩm, Sữa chua chanh leo\n\nHộ kinh doanh Amifarm Mộc Châu\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam Cara Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam rốn Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo\n\nHTX nông nghiệp Quyết Thanh\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Diệp Bách\n\nHợp tác xã Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Yên Châu\n\nCông ty Cổ phần Rượu Việt Pháp\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy giòn\n\nHộ kinh doanh Nguyễn Xuân Chiến\n\nXem nguồn",
+        "heroImageLoaded": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "responsive home 390x844",
+      "expected": "renders without horizontal overflow and shows source-backed OCOP references; screenshot 02-home-mobile.png",
+      "actual": {
+        "inner": 390,
+        "document": 390,
+        "title": "Nông sản theo mùa — Mùa Lành",
+        "h1": "Đặc sản Sơn La",
+        "state": "GỢI Ý TỪ DANH MỤC\nTham khảo OCOP Sơn La\n\nCác sản phẩm này chưa mở bán.\n\nXem toàn bộ\nẢnh minh họa\nTrà & cà phê\nAraTay Coffee\n\nHTX AraTay Coffee\n\nXem nguồn\nẢnh minh họa\nSữa & nước uống\nBộ sản phẩm sữa chua nguyên kem Amifarm Mộc Châu bao gồm các sản phẩm: Sữa chua nguyên kem, Sữa chua nếp cẩm, Sữa chua chanh leo\n\nHộ kinh doanh Amifarm Mộc Châu\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam Cara Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam rốn Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo\n\nHTX nông nghiệp Quyết Thanh\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Diệp Bách\n\nHợp tác xã Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Yên Châu\n\nCông ty Cổ phần Rượu Việt Pháp\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy giòn\n\nHộ kinh doanh Nguyễn Xuân Chiến\n\nXem nguồn",
+        "heroImageLoaded": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "responsive home 320x568",
+      "expected": "renders without horizontal overflow and shows source-backed OCOP references; screenshot home-320x568.png",
+      "actual": {
+        "inner": 320,
+        "document": 320,
+        "title": "Nông sản theo mùa — Mùa Lành",
+        "h1": "Đặc sản Sơn La",
+        "state": "GỢI Ý TỪ DANH MỤC\nTham khảo OCOP Sơn La\n\nCác sản phẩm này chưa mở bán.\n\nXem toàn bộ\nẢnh minh họa\nTrà & cà phê\nAraTay Coffee\n\nHTX AraTay Coffee\n\nXem nguồn\nẢnh minh họa\nSữa & nước uống\nBộ sản phẩm sữa chua nguyên kem Amifarm Mộc Châu bao gồm các sản phẩm: Sữa chua nguyên kem, Sữa chua nếp cẩm, Sữa chua chanh leo\n\nHộ kinh doanh Amifarm Mộc Châu\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam Cara Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam rốn Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo\n\nHTX nông nghiệp Quyết Thanh\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Diệp Bách\n\nHợp tác xã Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Yên Châu\n\nCông ty Cổ phần Rượu Việt Pháp\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy giòn\n\nHộ kinh doanh Nguyễn Xuân Chiến\n\nXem nguồn",
+        "heroImageLoaded": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "responsive home 375x812",
+      "expected": "renders without horizontal overflow and shows source-backed OCOP references; screenshot home-375x812.png",
+      "actual": {
+        "inner": 375,
+        "document": 375,
+        "title": "Nông sản theo mùa — Mùa Lành",
+        "h1": "Đặc sản Sơn La",
+        "state": "GỢI Ý TỪ DANH MỤC\nTham khảo OCOP Sơn La\n\nCác sản phẩm này chưa mở bán.\n\nXem toàn bộ\nẢnh minh họa\nTrà & cà phê\nAraTay Coffee\n\nHTX AraTay Coffee\n\nXem nguồn\nẢnh minh họa\nSữa & nước uống\nBộ sản phẩm sữa chua nguyên kem Amifarm Mộc Châu bao gồm các sản phẩm: Sữa chua nguyên kem, Sữa chua nếp cẩm, Sữa chua chanh leo\n\nHộ kinh doanh Amifarm Mộc Châu\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam Cara Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam rốn Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo\n\nHTX nông nghiệp Quyết Thanh\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Diệp Bách\n\nHợp tác xã Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Yên Châu\n\nCông ty Cổ phần Rượu Việt Pháp\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy giòn\n\nHộ kinh doanh Nguyễn Xuân Chiến\n\nXem nguồn",
+        "heroImageLoaded": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "responsive home 430x932",
+      "expected": "renders without horizontal overflow and shows source-backed OCOP references; screenshot home-430x932.png",
+      "actual": {
+        "inner": 430,
+        "document": 430,
+        "title": "Nông sản theo mùa — Mùa Lành",
+        "h1": "Đặc sản Sơn La",
+        "state": "GỢI Ý TỪ DANH MỤC\nTham khảo OCOP Sơn La\n\nCác sản phẩm này chưa mở bán.\n\nXem toàn bộ\nẢnh minh họa\nTrà & cà phê\nAraTay Coffee\n\nHTX AraTay Coffee\n\nXem nguồn\nẢnh minh họa\nSữa & nước uống\nBộ sản phẩm sữa chua nguyên kem Amifarm Mộc Châu bao gồm các sản phẩm: Sữa chua nguyên kem, Sữa chua nếp cẩm, Sữa chua chanh leo\n\nHộ kinh doanh Amifarm Mộc Châu\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam Cara Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam rốn Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo\n\nHTX nông nghiệp Quyết Thanh\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Diệp Bách\n\nHợp tác xã Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Yên Châu\n\nCông ty Cổ phần Rượu Việt Pháp\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy giòn\n\nHộ kinh doanh Nguyễn Xuân Chiến\n\nXem nguồn",
+        "heroImageLoaded": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "responsive home 768x1024",
+      "expected": "renders without horizontal overflow and shows source-backed OCOP references; screenshot home-768x1024.png",
+      "actual": {
+        "inner": 768,
+        "document": 753,
+        "title": "Nông sản theo mùa — Mùa Lành",
+        "h1": "Đặc sản Sơn La",
+        "state": "GỢI Ý TỪ DANH MỤC\nTham khảo OCOP Sơn La\n\nCác sản phẩm này chưa mở bán.\n\nXem toàn bộ\nẢnh minh họa\nTrà & cà phê\nAraTay Coffee\n\nHTX AraTay Coffee\n\nXem nguồn\nẢnh minh họa\nSữa & nước uống\nBộ sản phẩm sữa chua nguyên kem Amifarm Mộc Châu bao gồm các sản phẩm: Sữa chua nguyên kem, Sữa chua nếp cẩm, Sữa chua chanh leo\n\nHộ kinh doanh Amifarm Mộc Châu\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam Cara Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam rốn Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo\n\nHTX nông nghiệp Quyết Thanh\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Diệp Bách\n\nHợp tác xã Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Yên Châu\n\nCông ty Cổ phần Rượu Việt Pháp\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy giòn\n\nHộ kinh doanh Nguyễn Xuân Chiến\n\nXem nguồn",
+        "heroImageLoaded": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "responsive home 1024x768",
+      "expected": "renders without horizontal overflow and shows source-backed OCOP references; screenshot home-1024x768.png",
+      "actual": {
+        "inner": 1024,
+        "document": 1009,
+        "title": "Nông sản theo mùa — Mùa Lành",
+        "h1": "Đặc sản Sơn La",
+        "state": "GỢI Ý TỪ DANH MỤC\nTham khảo OCOP Sơn La\n\nCác sản phẩm này chưa mở bán.\n\nXem toàn bộ\nẢnh minh họa\nTrà & cà phê\nAraTay Coffee\n\nHTX AraTay Coffee\n\nXem nguồn\nẢnh minh họa\nSữa & nước uống\nBộ sản phẩm sữa chua nguyên kem Amifarm Mộc Châu bao gồm các sản phẩm: Sữa chua nguyên kem, Sữa chua nếp cẩm, Sữa chua chanh leo\n\nHộ kinh doanh Amifarm Mộc Châu\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam Cara Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam rốn Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo\n\nHTX nông nghiệp Quyết Thanh\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Diệp Bách\n\nHợp tác xã Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Yên Châu\n\nCông ty Cổ phần Rượu Việt Pháp\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy giòn\n\nHộ kinh doanh Nguyễn Xuân Chiến\n\nXem nguồn",
+        "heroImageLoaded": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "responsive home 1440x900",
+      "expected": "renders without horizontal overflow and shows source-backed OCOP references; screenshot home-1440x900.png",
+      "actual": {
+        "inner": 1440,
+        "document": 1425,
+        "title": "Nông sản theo mùa — Mùa Lành",
+        "h1": "Đặc sản Sơn La",
+        "state": "GỢI Ý TỪ DANH MỤC\nTham khảo OCOP Sơn La\n\nCác sản phẩm này chưa mở bán.\n\nXem toàn bộ\nẢnh minh họa\nTrà & cà phê\nAraTay Coffee\n\nHTX AraTay Coffee\n\nXem nguồn\nẢnh minh họa\nSữa & nước uống\nBộ sản phẩm sữa chua nguyên kem Amifarm Mộc Châu bao gồm các sản phẩm: Sữa chua nguyên kem, Sữa chua nếp cẩm, Sữa chua chanh leo\n\nHộ kinh doanh Amifarm Mộc Châu\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam Cara Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam rốn Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo\n\nHTX nông nghiệp Quyết Thanh\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Diệp Bách\n\nHợp tác xã Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Yên Châu\n\nCông ty Cổ phần Rượu Việt Pháp\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy giòn\n\nHộ kinh doanh Nguyễn Xuân Chiến\n\nXem nguồn",
+        "heroImageLoaded": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "responsive home 1920x1080",
+      "expected": "renders without horizontal overflow and shows source-backed OCOP references; screenshot home-1920x1080.png",
+      "actual": {
+        "inner": 1920,
+        "document": 1905,
+        "title": "Nông sản theo mùa — Mùa Lành",
+        "h1": "Đặc sản Sơn La",
+        "state": "GỢI Ý TỪ DANH MỤC\nTham khảo OCOP Sơn La\n\nCác sản phẩm này chưa mở bán.\n\nXem toàn bộ\nẢnh minh họa\nTrà & cà phê\nAraTay Coffee\n\nHTX AraTay Coffee\n\nXem nguồn\nẢnh minh họa\nSữa & nước uống\nBộ sản phẩm sữa chua nguyên kem Amifarm Mộc Châu bao gồm các sản phẩm: Sữa chua nguyên kem, Sữa chua nếp cẩm, Sữa chua chanh leo\n\nHộ kinh doanh Amifarm Mộc Châu\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam Cara Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nTrái cây\nCam rốn Mộc Châu\n\nHợp tác xã đặc sản Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo\n\nHTX nông nghiệp Quyết Thanh\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Diệp Bách\n\nHợp tác xã Tây Bắc\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy dẻo Yên Châu\n\nCông ty Cổ phần Rượu Việt Pháp\n\nXem nguồn\nẢnh minh họa\nĐồ sấy & mứt\nChuối sấy giòn\n\nHộ kinh doanh Nguyễn Xuân Chiến\n\nXem nguồn",
+        "heroImageLoaded": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "local Vietnamese fonts",
+      "expected": "Lora and Be Vietnam Pro load from local WOFF2 assets with Vietnamese glyphs",
+      "actual": {
+        "heading": true,
+        "body": true,
+        "files": [
+          "Be Vietnam Pro",
+          "Be Vietnam Pro",
+          "Be Vietnam Pro",
+          "Be Vietnam Pro",
+          "Lora",
+          "Lora",
+          "Lora",
+          "Lora"
+        ]
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "SEO canonical and sitemap",
+      "expected": "canonical resolves to local origin and sitemap/robots include the configured host",
+      "actual": {
+        "canonical": "http://127.0.0.1:4173/",
+        "robotsStatus": 200,
+        "sitemapStatus": 200
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "local image content type and cache",
+      "expected": "local WebP is served with image/webp and a static cache lifetime",
+      "actual": {
+        "status": 200,
+        "type": "image/webp",
+        "cache": "public, max-age=3600"
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "mobile menu opens",
+      "expected": "mobile navigation becomes visible after menu button click",
+      "actual": "visible",
+      "status": "PASS"
+    },
+    {
+      "name": "catalog search form",
+      "expected": "submits query through SPA URL and retains empty API result",
+      "actual": {
+        "search": "?q=rau+xanh",
+        "empty": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "mobile catalog filters",
+      "expected": "search, category and price controls fit the mobile viewport",
+      "actual": {
+        "inner": 390,
+        "document": 390,
+        "toolbar": 358,
+        "search": true,
+        "min": true,
+        "max": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "OCOP product detail and QR",
+      "expected": "renders a source-backed Khoa product and its public product QR",
+      "actual": {
+        "name": "AraTay Coffee",
+        "qr": "/khoa/api/products/OCOP-SL-0035/qr.svg"
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "guest cart state",
+      "expected": "requires sign-in because commerce API stores carts per account",
+      "actual": "sign-in prompt displayed",
+      "status": "PASS"
+    },
+    {
+      "name": "guest checkout guard",
+      "expected": "does not create an order without authenticated cart",
+      "actual": "checkout guarded by auth",
+      "status": "PASS"
+    },
+    {
+      "name": "mobile checkout layout",
+      "expected": "checkout guard remains readable without horizontal page overflow",
+      "actual": {
+        "inner": 390,
+        "document": 390,
+        "guard": "Cần đăng nhập để tiếp tục\n\nĐơn hàng sẽ được tạo qua API sau khi xác thực tài khoản.\n\nĐăng nhập"
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "login form",
+      "expected": "email/password fields and browser required validation are present",
+      "actual": {
+        "form": true,
+        "email": true,
+        "password": true,
+        "valid": false
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "registration form",
+      "expected": "required name/email/password and minimum length are present",
+      "actual": {
+        "form": true,
+        "inputs": 3,
+        "minlength": 8
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "profile access guard",
+      "expected": "does not expose a profile without an authenticated session",
+      "actual": "account route requires the current authenticated session",
+      "status": "PASS"
+    },
+    {
+      "name": "SEO blog listing",
+      "expected": "renders three editorial articles",
+      "actual": "3 articles",
+      "status": "PASS"
+    },
+    {
+      "name": "image labels and lazy loading",
+      "expected": "local responsive WebP images have alt text, lazy loading and decode",
+      "actual": [
+        {
+          "alt": "Rau củ theo mùa trong giỏ, ảnh minh họa",
+          "loading": "lazy",
+          "path": "/assets/images/seasonal-produce.webp",
+          "naturalWidth": 380
+        },
+        {
+          "alt": "Rau củ và điện thoại với màn hình trống, ảnh minh họa",
+          "loading": "lazy",
+          "path": "/assets/images/trace-guide.webp",
+          "naturalWidth": 380
+        },
+        {
+          "alt": "Rau củ và rau thơm được bảo quản trong ngăn mát, ảnh minh họa",
+          "loading": "lazy",
+          "path": "/assets/images/vegetable-storage.webp",
+          "naturalWidth": 380
+        }
+      ],
+      "status": "PASS"
+    },
+    {
+      "name": "SEO blog article",
+      "expected": "renders article body, metadata and share control",
+      "actual": {
+        "heading": "Chọn nông sản theo mùa: bắt đầu từ những câu hỏi đúng",
+        "paragraphs": 5,
+        "share": true,
+        "description": "Một cách đơn giản để chọn nông sản theo mùa: xem thông tin sản phẩm, hỏi về nguồn cung và đối chiếu dữ liệu trước khi mua.",
+        "canonical": "http://127.0.0.1:4173/blog/chon-nong-san-theo-mua"
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "promotion landing",
+      "expected": "does not show unconfigured sale prices or a fake countdown",
+      "actual": "empty campaign state displayed",
+      "status": "PASS"
+    },
+    {
+      "name": "QR trace unknown batch",
+      "expected": "shows empty/unverified state for an ID absent from Khoa API",
+      "actual": "frontend empty state; QR endpoint HTTP 404",
+      "status": "PASS"
+    },
+    {
+      "name": "trace camera permission is opt-in",
+      "expected": "camera starts only after a user action and manual lookup remains available",
+      "actual": {
+        "scan": true,
+        "manual": true,
+        "scannerHidden": true,
+        "cameraIdle": true
+      },
+      "status": "PASS"
+    },
+    {
+      "name": "catalog loading state",
+      "expected": "boot loading UI remains visible while the API response is held",
+      "actual": "boot loading state visible",
+      "status": "PASS"
+    },
+    {
+      "name": "catalog API error state",
+      "expected": "shows retryable error state when browser network blocks product API",
+      "actual": "retryable error state visible after request was intentionally blocked",
+      "status": "PASS"
+    }
+  ]
+}

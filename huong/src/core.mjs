@@ -25,14 +25,19 @@ export function eventPayload(eventName, context = {}) {
   return payload;
 }
 
-export function filterProducts(products, { query = "", category = "all", inStock = false, sort = "featured" } = {}) {
+export function filterProducts(products, { query = "", category = "all", inStock = false, sort = "featured", minPrice = "", maxPrice = "" } = {}) {
   const fold = value => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("đ","d");
   const needle = fold(query.trim());
+  const minimum = minPrice === "" || minPrice === null ? null : Number(minPrice);
+  const maximum = maxPrice === "" || maxPrice === null ? null : Number(maxPrice);
   const filtered = products.filter((product) => {
     const text = fold(`${product.id || ""} ${product.name || ""} ${product.description || ""} ${product.category || ""} ${product.producer_name || ""} ${product.region || ""}`);
+    const price = Number(product.price);
     return (!needle || text.includes(needle))
       && (category === "all" || product.category === category)
-      && (!inStock || Boolean(product.in_stock));
+      && (!inStock || Boolean(product.in_stock))
+      && (minimum === null || (Number.isFinite(price) && price >= minimum))
+      && (maximum === null || (Number.isFinite(price) && price <= maximum));
   });
   if (sort === "price-asc") filtered.sort((a, b) => Number(a.price) - Number(b.price));
   if (sort === "price-desc") filtered.sort((a, b) => Number(b.price) - Number(a.price));
